@@ -42,7 +42,7 @@ export function claimApp(id: AppId): Promise<boolean> {
   return p;
 }
 
-/** Cửa sổ chính (chạy việc nền một lần: tunnel autostart, kiểm tra cập nhật). */
+/** Cửa sổ chính (chạy việc nền một lần: kiểm tra cập nhật; tunnel ⚡ do Rust mở — tunsup.rs). */
 export const isMainWindow = async () => (await labelReady) === "main";
 
 function readReg(): Record<string, AppId> {
@@ -181,10 +181,21 @@ export async function closeThisWindow() {
   await getCurrentWebviewWindow().close().catch(() => {});
 }
 
-/** Gỡ cửa sổ này khỏi sổ đăng ký khi bị đóng (nút X của Windows). */
+/** Gỡ cửa sổ này khỏi sổ đăng ký khi bị đóng (nút X của Windows).
+ *  Cửa sổ app CUỐI CÙNG đang hiện + bật "thu xuống khay" → Rust ẩn nó (`tray_close_request` trả true), KHÔNG huỷ:
+ *  app vẫn chạy dưới khay (tray.rs), bấm icon là hiện lại nguyên trạng. */
 export function unregisterOnClose() {
   if (!isTauri()) return;
   const drop = () => { const reg = readReg(); delete reg[label]; writeReg(reg); };
   window.addEventListener("beforeunload", drop);
-  void import("@tauri-apps/api/webviewWindow").then((m) => m.getCurrentWebviewWindow().onCloseRequested(() => drop())).catch(() => {});
+  void Promise.all([import("@tauri-apps/api/webviewWindow"), import("@tauri-apps/api/core")]).then(([m, core]) => {
+    const me = m.getCurrentWebviewWindow();
+    void me.onCloseRequested(async (e) => {
+      const hidden = await core.invoke<boolean>("tray_close_request").catch(() => false);
+      if (hidden) { e.preventDefault(); return; }
+      drop();
+    });
+    // Menu khay "Mở app" → Rust hiện cửa sổ này rồi báo; cửa sổ tự quyết (chứa luôn / đưa cửa sổ của app lên / mở mới).
+    void me.listen<AppId>("ds-tray-launch", (ev) => void launchApp(ev.payload));
+  }).catch(() => {});
 }

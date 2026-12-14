@@ -8,14 +8,15 @@ import { useWorkbench } from "../../store/workbench";
 import { t, useT } from "../../store/lang";
 import { listNav, rowKey } from "../../shell/listNav";
 import { Modal } from "../../shell/Modal";
+import { Loading } from "../../shell/Loading";
 import { EditorTab } from "./EditorTab";
 import { ShortcutsHost, openShortcuts } from "./ShortcutsModal";
 import type { ActionId } from "./keys";
 import {
-  answerSave, duplicateDoc, flushDrafts, getDoc, newDoc, onTabsChanged, openDialog, openDropped, openPath, removeRecent, restoreSession,
-  useRecent, useSaveAsk,
+  answerSave, duplicateDoc, ensureLoaded, flushDrafts, getDoc, newDoc, onTabsChanged, openDialog, openDropped, openPath, removeRecent, restoreSession,
+  useDocsVersion, useRecent, useSaveAsk,
 } from "./store";
-import { DefaultAppCard, takePendingFiles } from "./defaultApp";
+import { DefaultAppCard, takePendingList } from "./defaultApp";
 
 /** Tab nhân bản (menu "Duplicate" của thanh tab: id `<gốc>~<uid>`) → mở tab mới với cùng nội dung rồi bỏ tab nhân bản. */
 function TabView({ tab }: { tab: Tab }) {
@@ -27,6 +28,16 @@ function TabView({ tab }: { tab: Tab }) {
     if (base !== tab.id) duplicateDoc(base);
   }, [missing, tab.id]);
   if (missing) return null;
+  return <LazyTab tab={tab} />;
+}
+
+/** Tab khôi phục chưa đọc nội dung: chỉ đọc khi tab được mở (active); tab ẩn không đọc gì, không dựng CodeMirror. */
+function LazyTab({ tab }: { tab: Tab }) {
+  useDocsVersion();
+  const active = useWorkbench((s) => s.apps.editor.activeTabId === tab.id);
+  const pending = !!getDoc(tab.id)?.pending;
+  useEffect(() => { if (active && pending) void ensureLoaded(tab.id); }, [active, pending, tab.id]);
+  if (pending) return active ? <Loading /> : null;
   return <EditorTab tab={tab} />;
 }
 
@@ -91,12 +102,20 @@ function Home() {
   );
 }
 
+/** Một lần mỗi cửa sổ (StrictMode chạy effect 2 lần: lần 2 lấy hàng đợi rỗng → sẽ chọn nhầm tab cũ và đọc nó). */
+let booted: Promise<void> | null = null;
+const bootEditor = () => (booted ??= takePendingList().then(async (files) => {
+  restoreSession(files.length === 0);
+  for (const p of files) await openPath(p);
+}));
+
 function EditorApp() {
   const tabs = useWorkbench((s) => s.apps.editor.tabs);
   const [drag, setDrag] = useState(false);
 
   // Mở lại phiên trước (tab + bản nháp chưa lưu), rồi file được mở từ Explorer (nếu có).
-  useEffect(() => { void restoreSession().then(() => takePendingFiles()); }, []);
+  // File mở từ Explorer: lấy danh sách TRƯỚC → khôi phục phiên không chọn tab cũ (không đọc file cũ nào) → mở thẳng file đó.
+  useEffect(() => { void bootEditor(); }, []);
   // Tab đóng / đổi thứ tự → dọn doc + ghi phiên.
   useEffect(() => { onTabsChanged(new Set(tabs.map((x) => x.id))); }, [tabs]);
   // Tắt cửa sổ: ghi ngay bản nháp đang chờ (không hỏi — mở lại vẫn còn).

@@ -23,6 +23,9 @@
 .db-table-list { flex: 1; overflow: auto; }
 
 .db-editor { flex: 0 0 150px; resize: vertical; padding: 8px; tab-size: 2; }
+/* Ô SQL chính: chiều cao theo thanh kéo bên dưới (useSplitSize "db.sqlEditor") — flex-basis cố định 150px trước đây
+   đè mọi chiều cao kéo được → ô không giãn/thu được. */
+.db-editor.db-editor-main { flex: 0 0 auto; resize: none; }
 
 /* Popup gợi ý SQL (tên bảng/cột/database/từ khoá) — định vị theo con trỏ. */
 .sql-sug {
@@ -279,3 +282,5 @@ body.er-dragging, body.er-dragging * { cursor: grabbing !important; user-select:
 .grid-pad td { padding: 0 !important; border: 0 !important; background: none !important; }
 
 .grid tbody tr.grid-pad:hover { background: none; }
+/* Thanh kéo ngay dưới ô SQL: bù bớt gap 8px của .view để không thành khoảng trống dày. */
+.db-editor-main + .splitter.y { margin: -4px 0; }

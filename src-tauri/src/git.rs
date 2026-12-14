@@ -1430,10 +1430,27 @@ pub async fn git_ignore(path: String, file: String, scope: String, untrack: bool
 /// Mở Explorer tại file (chọn sẵn file đó) hoặc tại thư mục repo.
 #[tauri::command]
 pub fn git_reveal(path: String, file: Option<String>) -> Result<(), String> {
-    let full = match file.as_deref() {
+    let mut full = match file.as_deref() {
         Some(f) => Path::new(&path).join(f),
         None => PathBuf::from(&path),
     };
+    #[cfg(windows)]
+    {
+        // git trả đường dẫn dạng `src/a.ts` (dấu /) → ghép thành `D:\repo\src/a.ts`: explorer `/select,` KHÔNG hiểu
+        // dấu / → mở thư mục mặc định (Documents) thay vì file. Đổi hết sang \.
+        full = PathBuf::from(full.to_string_lossy().replace('/', "\\"));
+    }
+    // File đã xoá / chưa có trên đĩa (dòng "deleted" trong Changes) → chọn thư mục gần nhất còn tồn tại.
+    let mut file = file;
+    if file.is_some() && !full.exists() {
+        while let Some(p) = full.parent().map(Path::to_path_buf) {
+            full = p;
+            if full.exists() {
+                break;
+            }
+        }
+        file = None;
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

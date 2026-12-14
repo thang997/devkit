@@ -1,6 +1,6 @@
 [package]
 name = "devstation"
-version = "0.8.15"
+version = "0.8.16"
 edition = "2021"
 license = "LicenseRef-Proprietary"
 publish = false
@@ -11,7 +11,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 # Editor: đọc/ghi file UTF-16 / Windows-1252 (MIT/Apache-2.0).
 encoding_rs = "0.8"
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # App Database: rustls để khỏi phụ thuộc OpenSSL trên Windows; sqlite tự build kèm.

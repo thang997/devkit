@@ -28,6 +28,11 @@ export function Shell() {
   const tr = useT();
   const { setLauncher } = useWorkbench.getState();
 
+  // Menu icon khay (tray.rs) theo ngôn ngữ app.
+  useEffect(() => {
+    void import("@tauri-apps/api/core").then((m) => { if (m.isTauri()) void m.invoke("tray_set_lang", { lang }).catch(() => {}); });
+  }, [lang]);
+
   // Kiểm tra bản mới 3s sau khi mở, rồi mỗi 30 phút — CHỈ ở cửa sổ chính (tránh mỗi cửa sổ tự tải một bản).
   useEffect(() => {
     let t: ReturnType<typeof setTimeout> | undefined;

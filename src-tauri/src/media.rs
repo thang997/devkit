@@ -739,7 +739,8 @@ pub fn media_reveal(path: String) -> Result<(), String> {
     {
         use std::os::windows::process::CommandExt;
         std::process::Command::new("explorer.exe")
-            .raw_arg(format!("/select,\"{}\"", path))
+            // explorer `/select,` không hiểu dấu / → mở Documents thay vì file.
+            .raw_arg(format!("/select,\"{}\"", path.replace('/', "\\")))
             .spawn()
             .map_err(|e| e.to_string())?;
     }

@@ -26,12 +26,12 @@ import { t, useT } from "../../store/lang";
 import { Splitter, useSplitSize } from "../../shell/Resizable";
 import { SftpPanel } from "./SftpPanel";
 import { SshStats } from "./SshStats";
-import { ssh, dockerFs, errText, type ConnectCfg, type DockerContainer } from "./api";
+import { ssh, dockerFs, errText, type ConnectCfg, type DockerContainer, type TunBgState } from "./api";
 import { findOrphans, groupByService, isUnhealthy, serviceOf, type Orphan } from "./dockerGroup";
 import { hostEnv, jumpCfgFor, removeHost, saveHost, setHosts, uid, useHosts, type SavedHost } from "./hosts";
 import { addFolder, removeFolder, renameFolder, toggleFolder, tunnelFolders, useFolders } from "./folders";
 import { tunActive,
-  newTunnel, onTunnelEvent, removeTunnel, saveTunnel, setTunnels, startAutostartTunnels, startTunnel, stopTunnel, syncRunningTunnels,
+  newTunnel, onTunnelState, removeTunnel, saveAutostart, saveTunnel, setTunnels, startTunnel, stopTunnel, syncRunningTunnels,
   tunnelDesc, useTunnelRuntime, useTunnels, type SavedTunnel,
 } from "./tunnels";
 
@@ -1243,12 +1243,12 @@ function SshRoot() {
   const setSidebar = useWorkbench((s) => s.setSidebar);
   useEffect(() => {
     let un: (() => void) | undefined;
-    void listen<{ id: string; pid?: number; line?: string; closed?: boolean }>("ssh-tunnel", (ev) => onTunnelEvent(ev.payload.id, ev.payload)).then((f) => { un = f; });
-    // Mở app SSH → biết tunnel nào đang chạy rồi tự mở các tunnel đánh dấu ⚡ (một lần mỗi cửa sổ).
+    void listen<TunBgState>("ssh-tunnel-state", (ev) => onTunnelState(ev.payload)).then((f) => { un = f; });
+    // Tunnel chạy NỀN ở Rust (tunsup.rs) — không phụ thuộc cửa sổ này; ⚡ do Rust mở lúc DevStation khởi động.
+    // Mở app SSH → lấy trạng thái thật + gửi danh sách ⚡ (bản vừa cập nhật chưa có file → Rust mở luôn lần đầu).
     // Ở đây (View đã mount = AppHost đã xin quyền app) chứ KHÔNG ở cấp module: launcher nạp sẵn module khi rê chuột
-    // qua app, lúc cửa sổ chưa có quyền SSH → "ssh_tunnel_open not allowed by ACL" và cờ autostarted đã bật nên không thử lại.
-    // Tunnel đi theo cửa sổ SSH: đóng cửa sổ là Rust tắt hết (owners.rs), KHÔNG chạy nền.
-    void syncRunningTunnels().then(() => startAutostartTunnels());
+    // qua app, lúc cửa sổ chưa có quyền SSH → lệnh bị ACL chặn.
+    void syncRunningTunnels().then(() => saveAutostart());
     return () => un?.();
   }, []);
   // Vào phiên → thu sidebar (danh sách host thành dropdown ở toolbar); đóng hết phiên → mở lại.

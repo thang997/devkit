@@ -1,4 +1,4 @@
-// Sinh icon DevStation: nền tối bo góc + dấu nhắc terminal ">_" (xanh dương + xanh lá).
+// Sinh icon DevStation: hộp đồ nghề trắng có "</>" trên nền xanh ngọc bo góc (chọn 12/2026, thay ">_" giống PowerShell).
 // Chạy: node scripts/make-icons.mjs
 // Ghi ra src-tauri/icons/icon.ico (16..256, PNG nhúng) và public/favicon.png (256).
 import { deflateSync } from "node:zlib";
@@ -8,15 +8,17 @@ import { dirname, join } from "node:path";
 const ROOT = join(import.meta.dirname, "..");
 const SS = 4; // supersample để khử răng cưa
 
-const ACCENT = [79, 140, 255];
-const GREEN = [63, 185, 80];
+// Hộp đồ nghề xanh ngọc (teal): nền gradient #14b8a6 → #0f766e, hộp trắng có quai + dải ngang + "</>".
+const TEAL_A = [0x14, 0xb8, 0xa6];
+const TEAL_B = [0x0f, 0x76, 0x6e];
+const INK = TEAL_B; // dải ngang + "</>" cùng màu đậm của nền
 
-/* ── Hình học (toạ độ chuẩn hoá 0..1) ─────────── */
+/* ── Hình học (toạ độ theo khung 256×256 như bản thiết kế SVG) ─────────── */
 
-const roundRect = (x, y, r) => {
-  // Khoảng cách có dấu tới hình chữ nhật bo góc phủ kín 0..1 (tâm ở 0.5).
-  const qx = Math.abs(x - 0.5) - (0.5 - r);
-  const qy = Math.abs(y - 0.5) - (0.5 - r);
+/** Khoảng cách có dấu tới hình chữ nhật bo góc tâm (cx,cy), nửa cạnh (hx,hy), bán kính r. */
+const box = (x, y, cx, cy, hx, hy, r) => {
+  const qx = Math.abs(x - cx) - (hx - r);
+  const qy = Math.abs(y - cy) - (hy - r);
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
 };
 
@@ -30,50 +32,45 @@ const capsule = (x, y, ax, ay, bx, by, w) => {
 // Ẩn số pixel: khử răng cưa bằng cách lấy trung bình SS×SS mẫu, nên ở đây chỉ cần cắt cứng.
 const hit = (d) => (d <= 0 ? 1 : 0);
 
+const CODE = [
+  [106, 150, 88, 166], [88, 166, 106, 182], // <
+  [150, 150, 168, 166], [168, 166, 150, 182], // >
+  [136, 146, 120, 186], // /
+];
+
 /** Vẽ icon ở độ phân giải S (đã supersample), trả mảng RGBA 8-bit. */
 function render(S) {
   const N = S * SS;
   const buf = new Float64Array(N * N * 4); // RGBA, đã nhân trước alpha
-  const chevron = [
-    [0.27, 0.285, 0.585, 0.5],
-    [0.585, 0.5, 0.27, 0.715],
-  ];
-  const bar = [0.635, 0.715, 0.8, 0.715];
 
   for (let py = 0; py < N; py++) {
-    const y = (py + 0.5) / N;
+    const y = ((py + 0.5) / N) * 256;
     for (let px = 0; px < N; px++) {
-      const x = (px + 0.5) / N;
+      const x = ((px + 0.5) / N) * 256;
       const i = (py * N + px) * 4;
 
-      // Vẽ chồng theo thứ tự nền → ">" → "_" (source-over, màu đã nhân alpha).
-      const over = (r, g, b, a) => {
+      const over = (rgb, a) => {
         if (a <= 0) return;
-        const da = buf[i + 3];
-        const na = a + da * (1 - a);
-        buf[i] = (r * a + buf[i] * (1 - a));
-        buf[i + 1] = (g * a + buf[i + 1] * (1 - a));
-        buf[i + 2] = (b * a + buf[i + 2] * (1 - a));
-        buf[i + 3] = na;
+        buf[i] = (rgb[0] / 255) * a + buf[i] * (1 - a);
+        buf[i + 1] = (rgb[1] / 255) * a + buf[i + 1] * (1 - a);
+        buf[i + 2] = (rgb[2] / 255) * a + buf[i + 2] * (1 - a);
+        buf[i + 3] = a + buf[i + 3] * (1 - a);
       };
 
-      // Nền: gradient dọc #2b2d31 → #15161a, bo góc 22%.
-      const t = y;
-      over(
-        (0x2b + (0x15 - 0x2b) * t) / 255,
-        (0x2d + (0x16 - 0x2d) * t) / 255,
-        (0x31 + (0x1a - 0x31) * t) / 255,
-        hit(roundRect(x, y, 0.22)),
-      );
-
-      // Dấu nhắc ">" — hai nét dày, đầu tròn, sáng hơn ở trên.
+      // Nền: gradient chéo, bo góc 56/256.
+      const t = (x + y) / 512;
+      over(TEAL_A.map((c, k) => c + (TEAL_B[k] - c) * t), hit(box(x, y, 128, 128, 128, 128, 56)));
+      // Quai: viền chữ nhật bo góc (x 96..160, từ y 52), nét 14 — phần dưới bị thân hộp che.
+      over([255, 255, 255], hit(Math.abs(box(x, y, 128, 80, 32, 28, 10)) - 7) * (y < 90 ? 1 : 0));
+      // Thân hộp trắng.
+      const inBox = hit(box(x, y, 128, 140, 88, 64, 18));
+      over([255, 255, 255], inBox);
+      // Dải ngang (nắp hộp).
+      over(INK, inBox * (y >= 118 && y <= 130 ? 1 : 0));
+      // "</>"
       let a = 0;
-      for (const [ax, ay, bx, by] of chevron) a = Math.max(a, hit(capsule(x, y, ax, ay, bx, by, 0.075)));
-      const k = 0.88 + 0.12 * (1 - y);
-      over((ACCENT[0] * k) / 255, (ACCENT[1] * k) / 255, (ACCENT[2] * k) / 255, a);
-
-      // Dấu gạch dưới "_" màu xanh lá.
-      over(GREEN[0] / 255, GREEN[1] / 255, GREEN[2] / 255, hit(capsule(x, y, bar[0], bar[1], bar[2], bar[3], 0.055)));
+      for (const [ax, ay, bx, by] of CODE) a = Math.max(a, hit(capsule(x, y, ax, ay, bx, by, 5)));
+      over(INK, a);
     }
   }
 

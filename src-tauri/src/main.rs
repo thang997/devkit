@@ -27,6 +27,8 @@ mod sftp;
 mod shellhook;
 mod stt;
 mod ssh;
+mod tunsup;
+mod tray;
 mod webtr;
 mod update;
 
@@ -68,6 +70,8 @@ fn main() {
         .plugin(webtr::plugin())
         .manage(db::DbState::default())
         .manage(ssh::SshState::default())
+        .manage(tunsup::TunSup::default())
+        .manage(tray::TrayState::default())
         .manage(sftp::SftpState::default())
         .manage(redis::RedisState::default())
         .manage(owners::Owners::default())
@@ -76,11 +80,24 @@ fn main() {
         .manage(update::UpdState::default())
         .manage(editor::EditorState::default())
         .setup(|app| {
+            // Cửa sổ main khai báo `visible: false` (tauri.conf.json): Windows tự chạy lúc đăng nhập với `--tray` → ở ẩn
+            // dưới khay; mở bình thường → hiện ngay.
+            if !std::env::args().any(|a| a == tray::ARG_TRAY) {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.show();
+                }
+            }
             git::init(app.handle().clone());
             pdf::init(app.handle());
             media::init();
             // Phân quyền lệnh theo cửa sổ (perms.rs) — PHẢI chạy trước khi cửa sổ nào gọi lệnh.
             perms::init(app.handle())?;
+            // Tunnel ⚡ autostart chạy nền ngay khi mở DevStation (không cần mở app SSH).
+            tunsup::init(app.handle());
+            // Icon khay: đóng cửa sổ cuối = thu xuống khay, menu chuột phải (mở app, tunnel, thoát…). Lỗi → chạy như cũ.
+            if let Err(e) = tray::init(app.handle()) {
+                eprintln!("tray: {e}");
+            }
             Ok(())
         })
         // Đóng cửa sổ app (nút X) / tải lại trang: React không kịp dọn → Rust đóng mọi phiên của cửa sổ đó.
@@ -214,6 +231,13 @@ fn main() {
             ssh::ssh_tunnel_open,
             ssh::ssh_tunnel_close,
             ssh::ssh_tunnel_running,
+            tunsup::tunnel_bg_start,
+            tunsup::tunnel_bg_stop,
+            tunsup::tunnel_bg_list,
+            tunsup::tunnel_bg_autostart_save,
+            tunsup::tunnel_bg_known,
+            tray::tray_close_request,
+            tray::tray_set_lang,
             ssh::ssh_stat_start,
             ssh::ssh_stat_stop,
             ssh::ssh_docker_ps,
@@ -314,6 +338,7 @@ fn main() {
             // Tắt app: kill tiến trình ssh/sftp con (Windows không tự kill con → tunnel mồ côi giữ kết nối server).
             if let tauri::RunEvent::Exit = ev {
                 ssh::kill_all(&app.state::<ssh::SshState>());
+                tunsup::kill_all(&app.state::<tunsup::TunSup>());
                 sftp::kill_all(&app.state::<sftp::SftpState>());
                 // Đã tải sẵn bản mới mà chọn "Muộn hơn" → tắt hẳn app là cài luôn (không mở lại app).
                 update::install_on_exit(&app.state::<update::UpdState>());

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // localStorage giả (môi trường node) — tunnels.ts / lang.ts đọc lúc nạp module.
 const store = new Map<string, string>();
@@ -8,33 +8,32 @@ vi.stubGlobal("localStorage", {
   removeItem: (k: string) => void store.delete(k),
 });
 
-// Lệnh Rust giả: mỗi lần mở trả pid mới; ghi lại thứ tự gọi để kiểm "đóng cũ rồi mới mở".
-let nextPid = 100;
+// Lệnh Rust giả. Vòng đời thật (tự nối lại, lỗi cố định, cảnh báo kênh) nằm ở Rust — test trong tunsup.rs.
 const calls: string[] = [];
-let openFail: string | null = null;
+let autostartSaved: unknown[] = [];
+let bgList: unknown[] = [];
+let startFail: string | null = null;
 vi.mock("./api", () => ({
   errText: (e: unknown) => String(e instanceof Error ? e.message : e),
   ssh: {
-    tunnelOpen: vi.fn(async () => {
-      calls.push("open");
-      if (openFail) throw new Error(openFail);
-      return ++nextPid;
-    }),
-    tunnelClose: vi.fn(async () => { calls.push("close"); }),
-    tunnelRunning: vi.fn(async () => []),
+    bgStart: vi.fn(async (cfg: { id: string }) => { calls.push("start " + cfg.id); if (startFail) throw new Error(startFail); }),
+    bgStop: vi.fn(async (id: string) => { calls.push("stop " + id); }),
+    bgList: vi.fn(async () => bgList),
+    bgAutostartSave: vi.fn(async (cfgs: unknown[]) => { autostartSaved = cfgs; }),
+    bgKnown: vi.fn(async () => {}),
   },
 }));
 
 const T = await import("./tunnels");
-beforeEach(() => {
-  vi.useFakeTimers();
+const base = { name: "db", host: "h", port: 22, user: "u", keyPath: "", kind: "L" as const, localPort: 3307, remoteHost: "10.0.0.1", remotePort: 3306 };
+beforeEach(async () => {
   calls.length = 0;
-  openFail = null;
-  T.setTunnels([{ id: "t1", name: "db", host: "h", port: 22, user: "u", keyPath: "", kind: "L", localPort: 3307, remoteHost: "10.0.0.1", remotePort: 3306 }]);
-});
-afterEach(async () => {
+  startFail = null;
+  bgList = [];
+  T.setTunnels([{ id: "t1", ...base }, { id: "t2", ...base, localPort: 3308, autostart: true }]);
   await T.stopTunnel("t1");
-  vi.useRealTimers();
+  await T.stopTunnel("t2");
+  calls.length = 0;
 });
 
 describe("tunActive", () => {
@@ -46,78 +45,43 @@ describe("tunActive", () => {
   });
 });
 
-describe("startTunnel / onTunnelEvent", () => {
-  it("bấm mở luôn đóng tiến trình cũ trước rồi mới mở mới", async () => {
+describe("tunnel nền (Rust giữ vòng đời)", () => {
+  it("mở/dừng gọi lệnh nền", async () => {
     await T.startTunnel("t1");
-    expect(calls).toEqual(["close", "open"]);
-    expect(T.tunnelStatus("t1")).toBe("running");
-    calls.length = 0;
-    await T.startTunnel("t1");
-    expect(calls).toEqual(["close", "open"]);
-  });
-
-  it("sự kiện 'closed' của tiến trình CŨ (vừa giết để mở lại) bị bỏ qua", async () => {
-    await T.startTunnel("t1"); // pid 101…
-    const oldPid = nextPid;
-    await T.startTunnel("t1"); // pid mới
-    T.onTunnelEvent("t1", { pid: oldPid, closed: true });
-    expect(T.tunnelStatus("t1")).toBe("running");
-  });
-
-  it("ssh thoát ngoài ý muốn → tự nối lại sau 3s, lần sau 6s", async () => {
-    await T.startTunnel("t1");
-    T.onTunnelEvent("t1", { pid: nextPid, line: "Connection closed by 1.2.3.4 port 22" });
-    T.onTunnelEvent("t1", { pid: nextPid, closed: true });
-    expect(T.tunnelStatus("t1")).toBe("retrying");
-    calls.length = 0;
-    await vi.advanceTimersByTimeAsync(2900);
-    expect(calls).toEqual([]);
-    await vi.advanceTimersByTimeAsync(200);
-    expect(calls).toEqual(["close", "open"]);
-    expect(T.tunnelStatus("t1")).toBe("running");
-    // rớt tiếp ngay (chưa chạy được 30s) → lần 2 chờ 6s
-    T.onTunnelEvent("t1", { pid: nextPid, closed: true });
-    calls.length = 0;
-    await vi.advanceTimersByTimeAsync(5900);
-    expect(calls).toEqual([]);
-    await vi.advanceTimersByTimeAsync(200);
-    expect(calls).toEqual(["close", "open"]);
-  });
-
-  it("lỗi cố định (sai key) → báo lỗi, KHÔNG tự nối lại", async () => {
-    await T.startTunnel("t1");
-    T.onTunnelEvent("t1", { pid: nextPid, line: "user@h: Permission denied (publickey)." });
-    T.onTunnelEvent("t1", { pid: nextPid, closed: true });
-    expect(T.tunnelStatus("t1")).toBe("error");
-    calls.length = 0;
-    await vi.advanceTimersByTimeAsync(120_000);
-    expect(calls).toEqual([]);
-  });
-
-  it("đích chưa nhận kết nối (channel open failed) → chỉ cảnh báo, 30s sau về running", async () => {
-    await T.startTunnel("t1");
-    T.onTunnelEvent("t1", { pid: nextPid, line: "channel 2: open failed: connect failed: Connection refused" });
-    expect(T.tunnelStatus("t1")).toBe("warn");
-    expect(T.tunActive(T.tunnelStatus("t1"))).toBe(true);
-    await vi.advanceTimersByTimeAsync(30_100);
-    expect(T.tunnelStatus("t1")).toBe("running");
-  });
-
-  it("bấm Dừng khi đang chờ tự nối lại → huỷ hẹn giờ", async () => {
-    await T.startTunnel("t1");
-    T.onTunnelEvent("t1", { pid: nextPid, closed: true });
+    expect(calls).toEqual(["start t1"]);
+    expect(T.tunnelStatus("t1")).toBe("starting");
     await T.stopTunnel("t1");
-    calls.length = 0;
-    await vi.advanceTimersByTimeAsync(120_000);
-    expect(calls).toEqual([]);
+    expect(calls).toEqual(["start t1", "stop t1"]);
     expect(T.tunnelStatus("t1")).toBe("stopped");
   });
 
-  it("lần tự nối lại mở thất bại (server vẫn chết) → hẹn lần sau, không dừng hẳn", async () => {
+  it("lệnh mở lỗi → error", async () => {
+    startFail = "boom";
     await T.startTunnel("t1");
-    T.onTunnelEvent("t1", { pid: nextPid, closed: true });
-    openFail = "ssh: connect to host h port 22: Connection timed out";
-    await vi.advanceTimersByTimeAsync(3100);
+    expect(T.tunnelStatus("t1")).toBe("error");
+  });
+
+  it("trạng thái từ Rust được hiển thị, retrying có số giây + lần thử", () => {
+    T.onTunnelState({ id: "t1", status: "running", msg: "", secs: 0, attempt: 0 });
+    expect(T.tunnelStatus("t1")).toBe("running");
+    T.onTunnelState({ id: "t1", status: "retrying", msg: "Connection closed by 1.2.3.4", secs: 6, attempt: 2 });
     expect(T.tunnelStatus("t1")).toBe("retrying");
+    // tunnel không có trong danh sách (đã xoá) → bỏ qua
+    T.onTunnelState({ id: "khac", status: "running", msg: "", secs: 0, attempt: 0 });
+    expect(T.tunnelStatus("khac")).toBe("stopped");
+  });
+
+  it("đồng bộ khi mở cửa sổ SSH: có trong danh sách nền = chạy, không có = dừng", async () => {
+    T.onTunnelState({ id: "t1", status: "running", msg: "", secs: 0, attempt: 0 });
+    bgList = [{ id: "t2", status: "warn", msg: "channel 2: open failed", secs: 0, attempt: 0 }];
+    await T.syncRunningTunnels();
+    expect(T.tunnelStatus("t1")).toBe("stopped");
+    expect(T.tunnelStatus("t2")).toBe("warn");
+  });
+
+  it("đổi danh sách → gửi tunnel ⚡ cho Rust", () => {
+    expect((autostartSaved as { id: string }[]).map((x) => x.id)).toEqual(["t2"]);
+    T.saveTunnel({ id: "t1", ...base, autostart: true });
+    expect((autostartSaved as { id: string }[]).map((x) => x.id)).toEqual(["t1", "t2"]);
   });
 });

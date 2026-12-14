@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { ssh, errText, type TunnelCfg } from "./api";
+import { ssh, errText, type TunBgState, type TunnelCfg } from "./api";
 import { uid } from "./hosts";
 import { t as tr } from "../../store/lang";
 
@@ -17,7 +17,7 @@ export interface SavedTunnel {
   /** Đích (không dùng cho D). */
   remoteHost: string;
   remotePort: number;
-  /** Tự mở tunnel này ngay khi chạy app. */
+  /** Tự mở tunnel này (chạy nền) ngay khi mở DevStation — không cần mở app SSH. */
   autostart?: boolean;
   /** Thư mục chứa (tunnelFolders trong folders.ts); rỗng / thư mục đã xoá = ở gốc. */
   folderId?: string;
@@ -59,6 +59,7 @@ function saveList(next: SavedTunnel[]) {
     /* hết chỗ */
   }
   notify();
+  saveAutostart();
 }
 function setRuntime(id: string, r: TunRuntime) {
   runtime = { ...runtime, [id]: r };
@@ -95,134 +96,66 @@ export function removeTunnel(id: string) {
   saveList(tunnels.filter((x) => x.id !== id));
 }
 
-/** pid tiến trình ssh hiện tại của mỗi tunnel — bỏ qua sự kiện muộn của tiến trình cũ (vừa giết để mở lại). */
-const pidOf: Record<string, number | undefined> = {};
-/** Tự nối lại: hẹn giờ + số lần thử liên tiếp + lúc mở lần gần nhất (chạy được > 30s thì đếm lại từ đầu). */
-const retry: Record<string, { timer?: ReturnType<typeof setTimeout>; attempt: number; startedAt: number; lastErr: string } | undefined> = {};
-/** Hẹn giờ trả trạng thái `warn` về `running` (ssh không báo gì khi kết nối tới đích thành công trở lại). */
-const warnTimer: Record<string, ReturnType<typeof setTimeout> | undefined> = {};
-/** Lỗi không tự hết khi thử lại (sai key, sai host key, sai tên máy…) → không tự nối lại, chờ người dùng sửa. */
-const FATAL = /permission denied|host key verification|could not resolve|no such identity|invalid format|bad configuration|address already in use|cổng local/i;
-/** Lỗi mở kênh tới đích khi ssh vẫn chạy (dịch vụ đích tắt / từ chối) — chỉ là cảnh báo. */
-const CHANNEL_FAIL = /channel \d+: open failed|connect failed|administratively prohibited/i;
-
-function clearRetry(id: string) {
-  const r = retry[id];
-  if (r?.timer) clearTimeout(r.timer);
-  retry[id] = undefined;
-  if (warnTimer[id]) { clearTimeout(warnTimer[id]); warnTimer[id] = undefined; }
-}
+const toCfg = (t: SavedTunnel): TunnelCfg => ({
+  id: t.id, name: t.name, host: t.host, port: t.port, user: t.user, keyPath: t.keyPath,
+  kind: t.kind, localPort: t.localPort, remoteHost: t.remoteHost, remotePort: t.remotePort,
+});
 
 /**
- * Mở tunnel. LUÔN mở mới: giết tiến trình ssh cũ của cùng id trước (nếu còn) — trước đây tunnel lỗi mà tiến trình cũ
- * còn sống (đích từng tắt / server mất kết nối chưa quá hạn ServerAlive) thì bấm ▶ chỉ "giữ cái cũ", phải tắt app SSH
- * mở lại mới nối được. `auto`: lần tự nối lại (giữ bộ đếm thử lại); người dùng bấm thì đếm lại từ đầu.
+ * Tunnel chạy NỀN phía Rust (`tunsup.rs`): mở, đọc lỗi, tự nối lại (3s, 6s, 12s… tối đa 60s), lỗi cố định (sai key,
+ * host key, cổng local bận…) thì dừng — đều ở Rust, KHÔNG phụ thuộc cửa sổ SSH còn mở. Tunnel ⚡ được Rust mở ngay khi
+ * DevStation khởi động. Cửa sổ SSH chỉ hiển thị/điều khiển: `syncRunningTunnels` + event `ssh-tunnel-state`.
+ * `startTunnel` khi đang chạy = mở lại từ đầu (Rust giết tiến trình cũ, chờ nhả cổng rồi mở).
  */
-export async function startTunnel(id: string, auto = false) {
+export async function startTunnel(id: string) {
   const t = tunnels.find((x) => x.id === id);
   if (!t) return;
-  const prev = retry[id];
-  if (!auto) clearRetry(id);
-  else if (prev?.timer) { clearTimeout(prev.timer); prev.timer = undefined; }
   setRuntime(id, { status: "starting", msg: tr("ssh.opening") });
-  const cfg: TunnelCfg = {
-    id: t.id, host: t.host, port: t.port, user: t.user, keyPath: t.keyPath,
-    kind: t.kind, localPort: t.localPort, remoteHost: t.remoteHost, remotePort: t.remotePort,
-  };
   try {
-    pidOf[id] = undefined;
-    await ssh.tunnelClose(id).catch(() => {});
-    const pid = await ssh.tunnelOpen(cfg);
-    // Người dùng bấm Dừng trong lúc đang mở → tắt luôn tiến trình vừa mở.
-    if (runtime[id]?.status === "stopped") { await ssh.tunnelClose(id).catch(() => {}); return; }
-    pidOf[id] = typeof pid === "number" ? pid : undefined;
-    retry[id] = { attempt: auto ? prev?.attempt ?? 0 : 0, startedAt: Date.now(), lastErr: "" };
-    // Không có lỗi tức thì → coi như đang chạy; event ssh-tunnel sẽ cập nhật nếu có vấn đề.
-    setRuntime(id, { status: "running", msg: tunnelDesc(t) });
+    await ssh.bgStart(toCfg(t));
   } catch (e) {
-    const msg = errText(e);
-    if (auto && !FATAL.test(msg)) return scheduleRetry(id, msg);
-    setRuntime(id, { status: "error", msg });
-  }
-}
-
-/** Hẹn tự nối lại: 3s, 6s, 12s… tối đa 60s. */
-function scheduleRetry(id: string, reason: string) {
-  const r = retry[id] ?? { attempt: 0, startedAt: 0, lastErr: "" };
-  // Chạy ổn được một lúc rồi mới rớt → đếm lại từ đầu (không phải đợi 60s cho lần rớt mạng thường).
-  const attempt = Date.now() - r.startedAt > 30_000 ? 1 : r.attempt + 1;
-  const secs = Math.min(60, 3 * 2 ** (attempt - 1));
-  const timer = setTimeout(() => { if (runtime[id]?.status === "retrying") void startTunnel(id, true); }, secs * 1000);
-  retry[id] = { ...r, attempt, timer, lastErr: reason };
-  setRuntime(id, { status: "retrying", msg: tr("ssh.tunnelRetrying", { secs, n: attempt, reason: reason || tr("ssh.sshExitedCheckKeyPort") }) });
-}
-
-/** Mỗi cửa sổ có state JS riêng → khi app SSH mở trong cửa sổ khác, hỏi Rust tunnel nào đang chạy
- *  (vd. do cửa sổ chính autostart) để hiện đúng trạng thái thay vì "stopped". */
-export async function syncRunningTunnels() {
-  try {
-    const ids = await ssh.tunnelRunning();
-    for (const id of ids) {
-      const t = tunnels.find((x) => x.id === id);
-      if (t && runtime[id]?.status !== "running") setRuntime(id, { status: "running", msg: tunnelDesc(t) });
-    }
-  } catch { /* bỏ qua */ }
-}
-
-let autostarted = false;
-/** Mở các tunnel được đánh dấu autostart — gọi một lần khi mở app SSH (trong cửa sổ SSH). */
-export function startAutostartTunnels() {
-  if (autostarted) return;
-  autostarted = true;
-  for (const t of tunnels) {
-    if (t.autostart) void startTunnel(t.id);
+    setRuntime(id, { status: "error", msg: errText(e) });
   }
 }
 
 export async function stopTunnel(id: string) {
-  clearRetry(id);
-  pidOf[id] = undefined;
   setRuntime(id, { status: "stopped", msg: "" });
   try {
-    await ssh.tunnelClose(id);
+    await ssh.bgStop(id);
   } catch {
     /* kệ */
   }
+  // Sự kiện phát trước khi Rust gỡ tunnel có thể tới sau → đặt lại cho chắc.
+  setRuntime(id, { status: "stopped", msg: "" });
 }
 
-/** Cập nhật từ event `ssh-tunnel` (stderr của ssh, kèm pid): dòng lỗi hoặc tiến trình thoát. */
-export function onTunnelEvent(id: string, ev: { pid?: number; line?: string; closed?: boolean }) {
-  const cur = runtime[id];
-  if (!cur || cur.status === "stopped") return; // đã chủ động đóng
-  // Sự kiện của tiến trình cũ (đã giết để mở lại / đã thay) → bỏ qua.
-  if (ev.pid != null && pidOf[id] != null && ev.pid !== pidOf[id]) return;
-  if (ev.pid != null && pidOf[id] == null && cur.status !== "starting") pidOf[id] = ev.pid; // cửa sổ mở sau (syncRunningTunnels)
-  const r = retry[id];
-  if (ev.closed) {
-    pidOf[id] = undefined;
-    const reason = r?.lastErr || "";
-    // ssh thoát trong khi ta muốn nó chạy: lỗi cố định (sai key…) → báo lỗi; còn lại (mất mạng, server khởi động lại) → tự nối lại.
-    if (FATAL.test(reason)) { clearRetry(id); setRuntime(id, { status: "error", msg: reason }); }
-    else scheduleRetry(id, reason);
-    return;
-  }
-  if (!ev.line) return;
-  const line = ev.line.trim();
-  if (CHANNEL_FAIL.test(line)) {
-    // Đích (dịch vụ sau tunnel) chưa nhận kết nối — ssh vẫn chạy, đích sống lại là dùng được ngay.
-    setRuntime(id, { status: "warn", msg: line });
-    if (warnTimer[id]) clearTimeout(warnTimer[id]);
-    warnTimer[id] = setTimeout(() => {
-      const t = tunnels.find((x) => x.id === id);
-      if (runtime[id]?.status === "warn" && t) setRuntime(id, { status: "running", msg: tunnelDesc(t) });
-    }, 30_000);
-    return;
-  }
-  if (/denied|refused|failed|cannot|error|address already|timed out|could not|closed by|reset by/i.test(line)) {
-    if (r) r.lastErr = line;
-    else retry[id] = { attempt: 0, startedAt: Date.now(), lastErr: line };
-    if (cur.status !== "retrying") setRuntime(id, { status: cur.status === "starting" ? "starting" : "warn", msg: line });
-  }
+/** Trạng thái Rust → trạng thái hiển thị (dịch phần khung). */
+export function onTunnelState(st: TunBgState) {
+  const t = tunnels.find((x) => x.id === st.id);
+  if (!t) return;
+  const msg =
+    st.status === "running" ? tunnelDesc(t)
+    : st.status === "stopped" ? ""
+    : st.status === "starting" ? tr("ssh.opening")
+    : st.status === "retrying" ? tr("ssh.tunnelRetrying", { secs: st.secs, n: st.attempt, reason: st.msg || tr("ssh.sshExitedCheckKeyPort") })
+    : st.msg;
+  setRuntime(st.id, { status: st.status, msg });
+}
+
+/** Cửa sổ SSH mở ra (state JS riêng): lấy trạng thái thật của mọi tunnel nền. */
+export async function syncRunningTunnels() {
+  try {
+    const list = await ssh.bgList();
+    const live = new Set(list.map((x) => x.id));
+    for (const st of list) onTunnelState(st);
+    for (const id of Object.keys(runtime)) if (!live.has(id)) setRuntime(id, { status: "stopped", msg: "" });
+  } catch { /* bỏ qua */ }
+}
+
+/** Gửi danh sách tunnel ⚡ cho Rust (lần chạy sau tự mở lúc khởi động; lần đầu sau khi cập nhật thì Rust mở luôn). */
+export function saveAutostart() {
+  void ssh.bgAutostartSave(tunnels.filter((x) => x.autostart).map(toCfg)).catch(() => {});
+  void ssh.bgKnown(tunnels.map(toCfg)).catch(() => {});
 }
 
 export function tunnelDesc(t: SavedTunnel): string {

@@ -28,6 +28,8 @@ export interface EdDoc {
   lossy?: boolean;
   /** Số thứ tự của tab mới chưa đặt tên ("new 1"…). */
   untitled?: number;
+  /** Tab khôi phục từ phiên trước mà CHƯA đọc nội dung (đọc khi tab được mở lần đầu — `ensureLoaded`). */
+  pending?: boolean;
 }
 
 const SESSION_KEY = "devstation.editor.session";
@@ -99,8 +101,10 @@ export function newDoc(text = "", lang?: LangId) {
 
 /** Nhân bản tab (menu "Duplicate" của thanh tab): tab mới chưa đặt tên, cùng nội dung + ngôn ngữ. */
 export function duplicateDoc(baseId: string) {
-  const d = docs.get(baseId);
-  if (d) newDoc(textOf(baseId), d.lang);
+  void ensureLoaded(baseId).then((ok) => {
+    const d = docs.get(baseId);
+    if (ok && d) newDoc(textOf(baseId), d.lang);
+  });
 }
 
 const findByPath = (path: string) => [...docs.values()].find((d) => d.path?.toLowerCase() === path.toLowerCase());
@@ -147,6 +151,8 @@ export async function openDropped(files: FileList | File[]) {
 const forDisk = (text: string, eol: string) => (eol === "\r\n" ? text.replace(/\r?\n/g, "\r\n") : text.replace(/\r\n/g, "\n"));
 
 export async function save(id: string, as = false): Promise<boolean> {
+  // Tab chưa đọc nội dung (Lưu từ hộp hỏi khi đóng) → đọc trước, nếu không sẽ ghi chuỗi RỖNG đè file.
+  if (!(await ensureLoaded(id))) return false;
   const d = docs.get(id);
   if (!d) return false;
   let path = d.path;
@@ -226,35 +232,71 @@ function saveSession() {
 let restored = false;
 /** Đã mở lại xong phiên trước → từ giờ mới được ghi phiên. */
 let restoreDone = false;
-/** Mở lại các tab của phiên trước (gọi một lần khi app Editor nạp). */
-export async function restoreSession() {
+/**
+ * Mở lại các tab của phiên trước (gọi một lần khi app Editor nạp). CHỈ dựng danh sách tab (một lần cập nhật store),
+ * KHÔNG đọc file / bản nháp nào — tab nào được mở (bấm vào, hoặc tab đang active) mới đọc (`ensureLoaded`).
+ * Trước đây đọc tuần tự mọi file + mỗi tab một `openTab` → mở một file từ Explorer phải chờ đọc hết file cũ, thanh tab
+ * nhảy qua từng tab. `activate=false` (đang mở file từ Explorer): giữ nguyên tab active, file mới sẽ được chọn.
+ */
+export function restoreSession(activate = true) {
   if (restored) return;
   restored = true;
   let list: SessionEntry[] = [];
   try { list = JSON.parse(localStorage.getItem(SESSION_KEY) ?? "[]"); } catch { /* hỏng → phiên trống */ }
-  const keep: string[] = [];
-  for (const e of list) {
-    if (e.dirty || !e.path) {
-      const text = await editorApi.draftGet(e.id).catch(() => null);
-      if (text == null && !e.path) continue; // tab mới mà mất bản nháp → bỏ
-      if (text != null) {
-        keep.push(e.id);
-        addTab({ ...e, dirty: true }, text);
-        continue;
-      }
-    }
-    // Tab sạch (hoặc nháp mất nhưng còn file) → đọc lại từ đĩa.
-    try {
-      const f = await editorApi.read(e.path!);
-      addTab({ ...e, encoding: f.encoding, bom: f.bom, eol: f.eol, dirty: false, lossy: f.lossy }, f.text);
-    } catch {
-      log(`⚠ ${t("editor.missingOnRestore", { name: e.path ?? e.name })}`);
-    }
+  if (!Array.isArray(list)) list = [];
+  const wb = useWorkbench.getState();
+  const fresh = list.filter((e) => e?.id && !docs.has(e.id) && (e.path || e.dirty));
+  for (const e of fresh) docs.set(e.id, { ...e, pending: true });
+  if (fresh.length) {
+    useWorkbench.setState((st) => {
+      const app = st.apps.editor;
+      const have = new Set(app.tabs.map((x) => x.id));
+      const add = fresh.filter((e) => !have.has(e.id))
+        .map((e) => ({ id: e.id, appId: "editor" as const, title: `${e.dirty ? "● " : ""}${e.name}`, payload: { path: e.path ?? "" } }));
+      const tabs = [...add, ...app.tabs];
+      const activeTabId = activate ? (app.activeTabId ?? add[add.length - 1]?.id ?? null) : app.activeTabId;
+      return { apps: { ...st.apps, editor: { ...app, tabs, activeTabId } } };
+    });
   }
   restoreDone = true;
   // Dọn bản nháp mồ côi (Rust chỉ xoá file cũ hơn 1 ngày — lỡ phiên lỗi vẫn còn nháp để cứu).
-  void editorApi.draftGc([...keep, ...useWorkbench.getState().apps.editor.tabs.map((x) => x.id)]).catch(() => {});
+  void editorApi.draftGc(wb.apps.editor.tabs.map((x) => x.id).concat(fresh.map((e) => e.id))).catch(() => {});
   saveSession();
+  emit();
+}
+
+const loading = new Map<string, Promise<boolean>>();
+/** Đọc nội dung tab khôi phục lần đầu được mở: tab chưa lưu → bản nháp (mất nháp mà còn file → đọc file); tab sạch → đọc
+ *  lại từ đĩa. Trả false nếu không đọc được (tab bị đóng + ghi log). Gọi nhiều lần dùng chung một lượt đọc. */
+export function ensureLoaded(id: string): Promise<boolean> {
+  const d = docs.get(id);
+  if (!d) return Promise.resolve(false);
+  if (!d.pending) return Promise.resolve(true);
+  let p = loading.get(id);
+  if (p) return p;
+  p = (async () => {
+    if (d.dirty || !d.path) {
+      const text = await editorApi.draftGet(id).catch(() => null);
+      if (text != null) {
+        initial.set(id, text);
+        patchDoc(id, { pending: false, dirty: true });
+        return true;
+      }
+    }
+    if (d.path) {
+      try {
+        const f = await editorApi.read(d.path);
+        initial.set(id, f.text);
+        patchDoc(id, { pending: false, encoding: f.encoding, bom: f.bom, eol: f.eol, dirty: false, lossy: f.lossy });
+        return true;
+      } catch { /* rơi xuống dưới */ }
+    }
+    log(`⚠ ${t("editor.missingOnRestore", { name: d.path ?? d.name })}`);
+    useWorkbench.getState().closeTab(id);
+    return false;
+  })().finally(() => loading.delete(id));
+  loading.set(id, p);
+  return p;
 }
 
 /** Thứ tự tab đổi / tab đóng → ghi lại phiên. */

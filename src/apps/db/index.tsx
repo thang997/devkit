@@ -707,6 +707,8 @@ const SqlEditor = memo(function SqlEditor({ api, textRef, src, onRun, onEmptyCha
 }) {
   const tr = useT();
   const [sql, setSqlState] = useState("");
+  /** Chiều cao ô SQL — kéo thanh ngăn bên dưới (double-click về mặc định), nhớ theo máy. */
+  const [edH, setEdH] = useSplitSize("db.sqlEditor", 150, 60, 900);
   /** Gợi ý khi gõ SQL (tên bảng / cột / database / từ khoá). */
   const [sug, setSug] = useState<{ items: Sug[]; x: number; y: number; start: number; end: number; q: string } | null>(null);
   const [sugIdx, setSugIdx] = useState(0);
@@ -784,7 +786,8 @@ const SqlEditor = memo(function SqlEditor({ api, textRef, src, onRun, onEmptyCha
     <>
       <textarea
         ref={textRef}
-        className="db-editor mono"
+        className="db-editor db-editor-main mono"
+        style={{ height: edH }}
         value={sql}
         spellCheck={false}
         placeholder={tr("db.selectCtrlEnterOrCtrlR")}
@@ -807,6 +810,8 @@ const SqlEditor = memo(function SqlEditor({ api, textRef, src, onRun, onEmptyCha
           }
         }}
       />
+      {/* live="prev": lúc kéo chỉ đổi style.height của ô SQL, thả chuột mới chốt state. */}
+      <Splitter axis="y" live="prev" min={60} max={900} onResize={(d) => setEdH((h) => h + d)} onReset={() => setEdH(150)} />
       {sug && sug.items.length > 0 && (
         <div
           className="sql-sug"

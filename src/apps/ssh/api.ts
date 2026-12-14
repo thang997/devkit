@@ -46,6 +46,8 @@ export interface DockerContainer {
 
 export interface TunnelCfg {
   id: string;
+  /** Tên hiển thị (menu icon khay). */
+  name?: string;
   host: string;
   port: number;
   user: string;
@@ -54,6 +56,15 @@ export interface TunnelCfg {
   localPort: number;
   remoteHost: string;
   remotePort: number;
+}
+
+/** Trạng thái một tunnel nền (event `ssh-tunnel-state` / `tunnel_bg_list`). */
+export interface TunBgState {
+  id: string;
+  status: "starting" | "running" | "warn" | "retrying" | "error" | "stopped";
+  msg: string;
+  secs: number;
+  attempt: number;
 }
 
 const needApp = () => Promise.reject(new Error(t("ssh.needAppForSsh")));
@@ -75,6 +86,14 @@ export const ssh = {
   tunnelClose: (id: string) => invoke<void>("ssh_tunnel_close", { id }),
   /** Id các tunnel đang chạy phía Rust (dùng chung mọi cửa sổ). */
   tunnelRunning: () => (isTauri() ? invoke<string[]>("ssh_tunnel_running") : Promise.resolve([] as string[])),
+  /** Tunnel người dùng chạy NỀN phía Rust (tunsup.rs): không phụ thuộc cửa sổ SSH, Rust tự nối lại. */
+  bgStart: (cfg: TunnelCfg) => (isTauri() ? invoke<void>("tunnel_bg_start", { cfg }) : needApp()),
+  bgStop: (id: string) => (isTauri() ? invoke<void>("tunnel_bg_stop", { id }) : Promise.resolve()),
+  bgList: () => (isTauri() ? invoke<TunBgState[]>("tunnel_bg_list") : Promise.resolve([] as TunBgState[])),
+  /** Ghi danh sách tunnel ⚡ để Rust tự mở khi DevStation khởi động. */
+  /** Toàn bộ danh sách tunnel → menu icon khay bật/tắt được mọi tunnel. */
+  bgKnown: (cfgs: TunnelCfg[]) => (isTauri() ? invoke<void>("tunnel_bg_known", { cfgs }) : Promise.resolve()),
+  bgAutostartSave: (cfgs: TunnelCfg[]) => (isTauri() ? invoke<void>("tunnel_bg_autostart_save", { cfgs }) : Promise.resolve()),
   /** Host đã có mật khẩu lưu trong Windows Credential Manager chưa. */
   hasPassword: (user: string, host: string, port: number) =>
     isTauri() ? invoke<boolean>("ssh_has_password", { user, host, port }) : Promise.resolve(false),

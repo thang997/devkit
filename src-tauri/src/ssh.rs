@@ -126,7 +126,7 @@ pub(crate) struct PwState {
 #[derive(Default, Clone)]
 struct Cred {
     user: String,
-    host: String,
+    pub(crate) host: String,
     key: String,
     saved: Option<String>,
 }
@@ -647,7 +647,7 @@ struct StatSession {
 #[derive(Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectCfg {
-    host: String,
+    pub(crate) host: String,
     port: u16,
     user: String,
     /// Đường dẫn private key (tuỳ chọn; không có thì dùng key mặc định / ssh-agent).
@@ -1088,20 +1088,31 @@ pub fn ssh_disconnect(state: State<SshState>, id: String) -> Result<(), String> 
     Ok(())
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct TunnelCfg {
     /// Id do UI tự sinh (dùng để đóng lại).
-    id: String,
-    host: String,
+    pub(crate) id: String,
+    /// Tên hiển thị (menu khay). Tunnel phụ DB/Redis không gửi.
+    #[serde(default)]
+    pub(crate) name: Option<String>,
+    pub(crate) host: String,
     port: u16,
-    user: String,
+    pub(crate) user: String,
     key_path: Option<String>,
     /// "L" (local) | "R" (remote) | "D" (dynamic/SOCKS).
     kind: String,
-    local_port: u16,
+    pub(crate) local_port: u16,
     remote_host: Option<String>,
     remote_port: Option<u16>,
+}
+
+/// Chặn giá trị có thể bị ssh hiểu thành tuỳ chọn (`-oProxyCommand=…` → chạy lệnh tuỳ ý trên máy) hoặc tách đối số.
+fn safe_arg(what: &str, v: &str) -> Result<(), String> {
+    if v.starts_with('-') || v.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(format!("{what} không hợp lệ: {v:?}"));
+    }
+    Ok(())
 }
 
 /// Cổng local còn trống không (thử bind 127.0.0.1 và ::1 — ssh nghe cả hai). Máy không có IPv6 thì bỏ qua ::1.
@@ -1116,22 +1127,13 @@ fn local_port_free(port: u16) -> Result<(), String> {
     Ok(())
 }
 
-/// Mở tunnel bằng `ssh -N`. BatchMode=yes để không treo chờ mật khẩu (tunnel cần key/agent).
-/// Trả **pid** của tiến trình ssh: sự kiện `ssh-tunnel` kèm `pid` để UI bỏ qua sự kiện muộn của tiến trình cũ (vd. vừa
-/// giết để mở lại — luồng đọc stderr của nó vẫn phát "closed" sau khi tiến trình mới đã chạy).
-#[tauri::command]
-pub async fn ssh_tunnel_open(app: AppHandle, window: tauri::Window, state: State<'_, SshState>, cfg: TunnelCfg) -> Result<u32, String> {
-    // Tunnel cùng id đang chạy (vd. cửa sổ chính autostart rồi, cửa sổ SSH bấm mở lần nữa) → giữ cái cũ.
-    // Trước đây ghi đè vào map làm mất handle tiến trình cũ → mồ côi; và trên Windows ssh bật SO_REUSEADDR
-    // nên hai tiến trình cùng nghe một cổng được (ExitOnForwardFailure không bắt được) → tunnel chạy trùng.
-    {
-        let mut map = state.tunnels.lock().unwrap();
-        if let Some(old) = map.get_mut(&cfg.id) {
-            if matches!(old.try_wait(), Ok(None)) {
-                return Ok(old.id());
-            }
-            map.remove(&cfg.id);
-        }
+/// Dựng + chạy tiến trình `ssh -N` của tunnel (kiểm tham số, cổng local, gắn Job Object). Dùng chung cho tunnel phụ
+/// của DB/Redis (`ssh_tunnel_open`, đi theo cửa sổ) và tunnel người dùng chạy nền (`tunsup.rs`).
+pub(crate) fn spawn_tunnel(cfg: &TunnelCfg) -> Result<std::process::Child, String> {
+    safe_arg("Host", &cfg.host)?;
+    safe_arg("User", &cfg.user)?;
+    if let Some(rh) = cfg.remote_host.as_deref() {
+        safe_arg("Remote host", rh)?;
     }
     let (flag, spec) = match cfg.kind.as_str() {
         "D" => ("-D", cfg.local_port.to_string()),
@@ -1172,7 +1174,7 @@ pub async fn ssh_tunnel_open(app: AppHandle, window: tauri::Window, state: State
         c.creation_flags(CREATE_NO_WINDOW);
     }
 
-    let mut child = c.spawn().map_err(|e| {
+    let child = c.spawn().map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
             if cfg!(windows) { "Không tìm thấy ssh.exe — cài 'OpenSSH Client'".to_string() } else { "Không tìm thấy ssh — cài openssh-client".to_string() }
         } else {
@@ -1180,6 +1182,27 @@ pub async fn ssh_tunnel_open(app: AppHandle, window: tauri::Window, state: State
         }
     })?;
     crate::procjob::adopt(Some(child.id()));
+    Ok(child)
+}
+
+/// Mở tunnel bằng `ssh -N`. BatchMode=yes để không treo chờ mật khẩu (tunnel cần key/agent).
+/// Trả **pid** của tiến trình ssh: sự kiện `ssh-tunnel` kèm `pid` để UI bỏ qua sự kiện muộn của tiến trình cũ (vd. vừa
+/// giết để mở lại — luồng đọc stderr của nó vẫn phát "closed" sau khi tiến trình mới đã chạy).
+#[tauri::command]
+pub async fn ssh_tunnel_open(app: AppHandle, window: tauri::Window, state: State<'_, SshState>, cfg: TunnelCfg) -> Result<u32, String> {
+    // Tunnel cùng id đang chạy (vd. cửa sổ chính autostart rồi, cửa sổ SSH bấm mở lần nữa) → giữ cái cũ.
+    // Trước đây ghi đè vào map làm mất handle tiến trình cũ → mồ côi; và trên Windows ssh bật SO_REUSEADDR
+    // nên hai tiến trình cùng nghe một cổng được (ExitOnForwardFailure không bắt được) → tunnel chạy trùng.
+    {
+        let mut map = state.tunnels.lock().unwrap();
+        if let Some(old) = map.get_mut(&cfg.id) {
+            if matches!(old.try_wait(), Ok(None)) {
+                return Ok(old.id());
+            }
+            map.remove(&cfg.id);
+        }
+    }
+    let mut child = spawn_tunnel(&cfg)?;
     // Hai lệnh mở cùng lúc (await ở giữa) → cái đến sau thấy đã có tunnel sống thì tự tắt bản của mình
     // (trước khi gắn luồng đọc stderr, để không phát nhầm sự kiện "closed" cho tunnel đang chạy).
     {
@@ -1206,8 +1229,8 @@ pub async fn ssh_tunnel_open(app: AppHandle, window: tauri::Window, state: State
         });
     }
 
-    // MỌI tunnel đi theo cửa sổ mở nó: tunnel người dùng tạo trong app SSH tắt khi đóng cửa sổ SSH (không chạy nền),
-    // tunnel phụ của kết nối DB/Redis tắt khi đóng cửa sổ DB/Redis. Tắt hẳn app → Job Object kill nốt (procjob.rs).
+    // Tunnel phụ của kết nối DB/Redis đi theo cửa sổ mở nó (đóng cửa sổ DB/Redis là tắt). Tunnel người dùng tạo trong
+    // app SSH KHÔNG đi lệnh này mà chạy nền ở `tunsup.rs`. Tắt hẳn app → Job Object kill nốt (procjob.rs).
     crate::owners::track(&app, window.label(), crate::owners::Kind::Tunnel, &cfg.id);
     state.tunnels.lock().unwrap().insert(cfg.id.clone(), child);
     Ok(pid)

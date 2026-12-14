@@ -19,10 +19,13 @@ interface TextDefaultStatus { supported: boolean; registered: boolean; dev: bool
 const status = () => invoke<TextDefaultStatus>("editor_default_status");
 
 /** File mở từ Explorer đang chờ (hàng đợi Rust). */
+/** Lấy (và xoá khỏi hàng đợi) các file Explorer nhờ mở. */
+export async function takePendingList(): Promise<string[]> {
+  if (!isTauri()) return [];
+  return invoke<string[]>("editor_take_pending").catch(() => [] as string[]);
+}
 export async function takePendingFiles() {
-  if (!isTauri()) return;
-  const list = await invoke<string[]>("editor_take_pending").catch(() => [] as string[]);
-  for (const p of list) await openPath(p);
+  for (const p of await takePendingList()) await openPath(p);
 }
 
 // Rust / fileOpen.ts báo có file mới cho cửa sổ này.
