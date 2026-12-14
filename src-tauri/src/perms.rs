@@ -23,8 +23,11 @@ fn perms_of(group: &str) -> Vec<String> {
         .collect()
 }
 
+/// Nhóm lệnh cấp cho cửa sổ `mcp`.
+const MCP_GROUPS: &[&str] = &["mcp", "db", "redis", "ssh", "http"];
+
 fn is_app(id: &str) -> bool {
-    id != "shell" && APP_COMMANDS.iter().any(|(g, _)| *g == id)
+    id != "shell" && id != "mcp" && APP_COMMANDS.iter().any(|(g, _)| *g == id)
 }
 
 fn grant(app: &tauri::AppHandle, cap_id: String, windows: Vec<String>, group: &str) -> tauri::Result<()> {
@@ -39,9 +42,13 @@ fn grant(app: &tauri::AppHandle, cap_id: String, windows: Vec<String>, group: &s
 pub fn init(app: &tauri::AppHandle) -> tauri::Result<()> {
     grant(app, "ds-shell".into(), vec!["*".into()], "shell")?;
     for (g, _) in APP_COMMANDS {
-        if *g != "shell" {
+        if *g != "shell" && *g != "mcp" {
             grant(app, format!("ds-app-{g}"), vec![format!("app-{g}")], g)?;
         }
+    }
+    // Cửa sổ ẩn `mcp` (MCP server cho AI agent — người dùng tự bật trong Settings): chạy công cụ trên kết nối đã lưu.
+    for g in MCP_GROUPS {
+        grant(app, format!("ds-mcp-{g}"), vec![crate::mcp::WINDOW.into()], g)?;
     }
     app.manage(MainClaim(Mutex::new(None)));
     Ok(())

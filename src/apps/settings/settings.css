@@ -37,3 +37,8 @@
 .set-test { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 
 .set-test > div { display: flex; align-items: center; gap: 6px; }
+
+/* MCP server */
+.set-mcp-port { width: 90px; }
+.set-mcp-token { padding: 3px 8px; background: var(--bg-1); border: 1px solid var(--line); border-radius: 3px; font-size: 12px; }
+.set-mcp-code { margin: 0; padding: 8px 10px; background: var(--bg-1); border: 1px solid var(--line); font-size: 12px; white-space: pre-wrap; word-break: break-all; }

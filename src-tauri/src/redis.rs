@@ -292,6 +292,40 @@ pub async fn redis_databases(state: State<'_, RedisState>, id: String) -> Result
     Ok(map.get("databases").and_then(|v| v.parse().ok()).unwrap_or(16))
 }
 
+/// MCP: chạy một lệnh Redis bất kỳ (`["HGETALL", "user:1"]`) → kết quả dạng JSON.
+#[tauri::command]
+pub async fn redis_cmd(state: State<'_, RedisState>, id: String, args: Vec<String>) -> Result<serde_json::Value, String> {
+    let (name, rest) = args.split_first().ok_or("Thiếu lệnh")?;
+    let mut conn = get(&state, &id)?;
+    let mut c = redis::cmd(name);
+    for a in rest {
+        c.arg(a);
+    }
+    let v: redis::Value = c.query_async(&mut conn).await.map_err(|e| e.to_string())?;
+    Ok(rv_json(v))
+}
+
+fn rv_json(v: redis::Value) -> serde_json::Value {
+    use redis::Value as V;
+    use serde_json::Value as J;
+    match v {
+        V::Nil => J::Null,
+        V::Int(i) => J::from(i),
+        V::BulkString(b) => J::String(String::from_utf8_lossy(&b).into_owned()),
+        V::SimpleString(s) => J::String(s),
+        V::Okay => J::String("OK".into()),
+        V::Array(a) | V::Set(a) => J::Array(a.into_iter().map(rv_json).collect()),
+        V::Map(m) => J::Array(m.into_iter().map(|(k, v)| J::Array(vec![rv_json(k), rv_json(v)])).collect()),
+        V::Double(d) => J::from(d),
+        V::Boolean(b) => J::Bool(b),
+        V::VerbatimString { text, .. } => J::String(text),
+        V::BigNumber(n) => J::String(n.to_string()),
+        V::Attribute { data, .. } => rv_json(*data),
+        V::Push { data, .. } => J::Array(data.into_iter().map(rv_json).collect()),
+        V::ServerError(e) => J::String(format!("ERR {e:?}")),
+    }
+}
+
 /// Thông tin server + thống kê (INFO). Trả về văn bản thô, UI tự tách dòng.
 #[tauri::command]
 pub async fn redis_info(state: State<'_, RedisState>, id: String, section: Option<String>) -> Result<String, String> {

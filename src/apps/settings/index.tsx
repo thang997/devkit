@@ -1,7 +1,7 @@
 import { memo, useEffect, useState, type ReactNode } from "react";
 import "./settings.css";
 import { invoke } from "@tauri-apps/api/core";
-import { Bot, Check, ExternalLink, FlaskConical, KeyRound, Languages, Palette, Plus, Save, Trash2, TriangleAlert, Upload, Download } from "lucide-react";
+import { Bot, Cable, Copy, Eye, EyeOff, RefreshCw, Check, ExternalLink, FlaskConical, KeyRound, Languages, Palette, Plus, Save, Trash2, TriangleAlert, Upload, Download } from "lucide-react";
 import type { AppId, AppModule } from "../types";
 import { appById } from "../registry";
 import { confirmDialog } from "../../shell/confirm";
@@ -10,6 +10,7 @@ import { Spinner } from "../../shell/Loading";
 import { listNav, rowKey } from "../../shell/listNav";
 import { launchApp } from "../../shell/windows";
 import { exportConfig, importConfig } from "../../shell/configTransfer";
+import { copyText } from "../../shell/clipboard";
 import { setTheme, useTheme } from "../../store/theme";
 import { setLang, t, useLang, useT, type TKey } from "../../store/lang";
 import { useWorkbench } from "../../store/workbench";
@@ -18,12 +19,13 @@ import { AI_PROVIDERS, providerOf, readAiEntries, writeAiEntries, type AiEntry }
 /* App Settings — cấu hình dùng chung của cả project. Mỗi nhóm ghi rõ app nào dùng tới.
    Key / mật khẩu nằm trong kho mật khẩu của hệ điều hành (keyring), KHÔNG trả về giao diện: UI chỉ biết "đã lưu / chưa". */
 
-type Section = "general" | "translate" | "ai";
+type Section = "general" | "translate" | "ai" | "mcp";
 
 const SECTIONS: { id: Section; icon: ReactNode; title: TKey; usedBy: AppId[] | "all" }[] = [
   { id: "general", icon: <Palette />, title: "settings.general", usedBy: "all" },
   { id: "translate", icon: <Languages />, title: "settings.translate", usedBy: ["translate", "vtrans"] },
   { id: "ai", icon: <Bot />, title: "settings.ai", usedBy: ["vtrans"] },
+  { id: "mcp", icon: <Cable />, title: "settings.mcp", usedBy: ["db", "redis", "ssh", "http"] },
 ];
 
 const openUrl = (url: string) => invoke("pdf_open_url", { url }).catch(() => {});
@@ -75,9 +77,86 @@ function SettingsView() {
           {sec === "general" && <GeneralSection />}
           {sec === "translate" && <TranslateSection />}
           {sec === "ai" && <AiSection />}
+          {sec === "mcp" && <McpSection />}
         </div>
       </div>
     </div>
+  );
+}
+
+/* ───────── MCP server (src-tauri/src/mcp.rs) ───────── */
+
+interface McpStatus { enabled: boolean; port: number; token: string; running: boolean; error: string | null; url: string }
+
+function McpSection() {
+  const tr = useT();
+  const [st, setSt] = useState<McpStatus | null>(null);
+  const [port, setPort] = useState("");
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    void invoke<McpStatus>("mcp_status").then((s) => { setSt(s); setPort(String(s.port)); }).catch((e) => setErr(errOf(e)));
+  }, []);
+  const apply = async (enabled: boolean, regenerate = false) => {
+    setBusy(true);
+    setErr("");
+    try {
+      const s = await invoke<McpStatus>("mcp_settings_set", { enabled, port: Number(port) || st?.port || 7717, regenerateToken: regenerate });
+      setSt(s);
+      setPort(String(s.port));
+    } catch (e) {
+      setErr(errOf(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!st) return err ? <div className="error-box">{err}</div> : null;
+  const cmd = `claude mcp add --transport http --scope user devstation ${st.url} --header "Authorization: Bearer ${st.token}"`;
+  const json = JSON.stringify({ mcpServers: { devstation: { type: "http", url: st.url, headers: { Authorization: `Bearer ${st.token}` } } } }, null, 2);
+  const masked = show ? st.token : "•".repeat(24);
+  return (
+    <>
+      <div className="webtr-msg">{tr("settings.mcpHint")}</div>
+      <div className="vt-row">
+        <div className="field">
+          <span className="field-cap">{tr("settings.mcp")}</span>
+          <div className="ax-seg" role="radiogroup">
+            <button role="radio" aria-checked={st.enabled} className={st.enabled ? "on" : ""} disabled={busy} onClick={() => void apply(true)}>{tr("settings.mcpEnable")}</button>
+            <button role="radio" aria-checked={!st.enabled} className={!st.enabled ? "on" : ""} disabled={busy} onClick={() => void apply(false)}>{tr("settings.mcpDisable")}</button>
+          </div>
+        </div>
+        <div className="field">
+          <span className="field-cap">{tr("settings.mcpPort")}</span>
+          <div className="toolbar">
+            <input className="set-mcp-port" inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))} />
+            {String(st.port) !== port && <button disabled={busy} onClick={() => void apply(st.enabled)}><Check />{tr("settings.mcpApply")}</button>}
+          </div>
+        </div>
+      </div>
+      {st.enabled && st.running && <div className="set-saved"><Check />{tr("settings.mcpRunning", { url: st.url })}</div>}
+      {!st.enabled && <div className="muted small">{tr("settings.mcpOff")}</div>}
+      {(st.error || err) && <div className="error-box">{st.error || err}</div>}
+      <div className="field">
+        <span className="field-cap">{tr("settings.mcpToken")}</span>
+        <div className="toolbar">
+          <code className="set-mcp-token">{masked}</code>
+          <button onClick={() => setShow((v) => !v)}>{show ? <EyeOff /> : <Eye />}{show ? tr("settings.mcpHide") : tr("settings.mcpShow")}</button>
+          <button onClick={() => void copyText(st.token)}><Copy />Copy</button>
+          <button disabled={busy} onClick={() => void confirmDialog({ message: tr("settings.mcpRegenAsk") }).then((ok) => { if (ok) void apply(st.enabled, true); })}><RefreshCw />{tr("settings.mcpRegen")}</button>
+        </div>
+      </div>
+      <div className="field">
+        <span className="field-cap">{tr("settings.mcpConnect")}</span>
+        <div className="webtr-msg">{tr("settings.mcpConnectHint")}</div>
+        <pre className="set-mcp-code mono">{show ? cmd : cmd.replace(st.token, masked)}</pre>
+        <div className="toolbar"><button className="primary" onClick={() => void copyText(cmd)}><Copy />{tr("settings.mcpCopyCmd")}</button></div>
+        <div className="webtr-msg">{tr("settings.mcpJsonHint")}</div>
+        <pre className="set-mcp-code mono">{show ? json : json.replace(st.token, masked)}</pre>
+        <div className="toolbar"><button onClick={() => void copyText(json)}><Copy />{tr("settings.mcpCopyJson")}</button></div>
+      </div>
+      <div className="muted small">{tr("settings.mcpTools")}</div>
+    </>
   );
 }
 

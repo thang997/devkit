@@ -8,6 +8,11 @@ import { unregisterOnClose, windowAppParam } from "./shell/windows";
 import { initFileOpen } from "./shell/fileOpen";
 import "./styles.css";
 
+// Cửa sổ ẩn của MCP server (src-tauri/src/mcp.rs): chỉ chạy công cụ, không dựng giao diện.
+const isMcpHost = new URLSearchParams(location.search).get("mcp") === "1";
+if (isMcpHost) void import("./mcp/host").then((m) => m.startMcpHost());
+
+if (!isMcpHost) {
 initTheme();
 unregisterOnClose();
 
@@ -31,3 +36,4 @@ void Promise.all([loadLang(), initFileOpen()]).finally(() => {
     </React.StrictMode>,
   );
 });
+}

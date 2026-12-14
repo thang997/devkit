@@ -29,6 +29,7 @@ mod stt;
 mod ssh;
 mod tunsup;
 mod tray;
+mod mcp;
 mod webtr;
 mod update;
 
@@ -72,6 +73,7 @@ fn main() {
         .manage(ssh::SshState::default())
         .manage(tunsup::TunSup::default())
         .manage(tray::TrayState::default())
+        .manage(mcp::McpState::default())
         .manage(sftp::SftpState::default())
         .manage(redis::RedisState::default())
         .manage(owners::Owners::default())
@@ -98,12 +100,16 @@ fn main() {
             if let Err(e) = tray::init(app.handle()) {
                 eprintln!("tray: {e}");
             }
+            // MCP server cho Claude / AI agent (tắt mặc định, bật trong Settings).
+            mcp::init(app.handle());
             Ok(())
         })
         // Đóng cửa sổ app (nút X) / tải lại trang: React không kịp dọn → Rust đóng mọi phiên của cửa sổ đó.
         .on_window_event(|window, ev| {
             if let tauri::WindowEvent::Destroyed = ev {
                 owners::cleanup(window.app_handle(), window.label());
+                mcp::on_window_destroyed(window.app_handle(), window.label());
+                tray::on_window_destroyed(window.app_handle(), window.label());
             }
         })
         .on_page_load(|webview, payload| {
@@ -238,6 +244,12 @@ fn main() {
             tunsup::tunnel_bg_known,
             tray::tray_close_request,
             tray::tray_set_lang,
+            mcp::mcp_register_tools,
+            mcp::mcp_reply,
+            mcp::mcp_status,
+            mcp::mcp_settings_set,
+            ssh::ssh_exec,
+            redis::redis_cmd,
             ssh::ssh_stat_start,
             ssh::ssh_stat_stop,
             ssh::ssh_docker_ps,

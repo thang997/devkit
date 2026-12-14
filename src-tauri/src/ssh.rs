@@ -2296,3 +2296,53 @@ mod rmrf_tests {
         }
     }
 }
+
+/// MCP (`src/mcp/`): chạy MỘT lệnh shell trên host đã lưu, trả output (stdout+stderr gộp, qua PTY) + mã thoát.
+/// Dùng `ssh_run_once` (tự điền mật khẩu đã lưu, jump host, sudo bằng mật khẩu SSH đã lưu nếu lệnh gọi `sudo -p __DS_SUDO__:`).
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExecOut {
+    output: String,
+    exit_code: Option<i32>,
+    truncated: bool,
+}
+
+#[tauri::command]
+pub async fn ssh_exec(cfg: ConnectCfg, command: String, timeout_secs: Option<u64>) -> Result<ExecOut, String> {
+    const BEGIN: &str = "__DS_EXEC_BEGIN__";
+    const MAX: usize = 2_000_000;
+    let script = format!("echo {BEGIN}; ( {command}\n) 2>&1; echo __DS_RC__$?");
+    let secs = timeout_secs.unwrap_or(120).clamp(5, 3600);
+    let out = tauri::async_runtime::spawn_blocking(move || ssh_run_once(&cfg, &script, std::time::Duration::from_secs(secs), MAX))
+        .await
+        .map_err(|e| e.to_string())??;
+    Ok(parse_exec(&out, MAX))
+}
+
+fn parse_exec(out: &str, max: usize) -> ExecOut {
+    let body = out.rfind("__DS_EXEC_BEGIN__").map_or(out, |i| &out[i + "__DS_EXEC_BEGIN__".len()..]);
+    let mut exit_code = None;
+    let mut lines: Vec<&str> = Vec::new();
+    for l in body.lines() {
+        let t = l.trim_end_matches('\r');
+        if let Some(n) = t.trim().strip_prefix("__DS_RC__") {
+            exit_code = n.trim().parse().ok();
+            continue;
+        }
+        lines.push(t);
+    }
+    while lines.first().is_some_and(|l| l.trim().is_empty()) {
+        lines.remove(0);
+    }
+    ExecOut { output: lines.join("\n").trim_end().to_string(), exit_code, truncated: exit_code.is_none() && out.len() >= max }
+}
+
+#[cfg(test)]
+mod exec_tests {
+    #[test]
+    fn parse() {
+        let o = super::parse_exec("Warning: added\r\n__DS_EXEC_BEGIN__\r\nhello\r\nworld\r\n__DS_RC__3\r\n", 1000);
+        assert_eq!(o.output, "hello\nworld");
+        assert_eq!(o.exit_code, Some(3));
+    }
+}

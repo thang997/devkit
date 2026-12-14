@@ -320,3 +320,14 @@ pub fn tray_set_lang(app: AppHandle, lang: String) {
     app.state::<TrayState>().vi.store(lang == "vi", Ordering::Relaxed);
     refresh(&app);
 }
+
+/// Cửa sổ app vừa bị huỷ (tắt "thu xuống khay" rồi đóng cửa sổ cuối): còn cửa sổ ẩn kiểu `mcp` thì Tauri KHÔNG tự thoát
+/// (vẫn còn cửa sổ) → app chạy vô hình. Hết cửa sổ main/app-* → thoát như người dùng mong.
+pub fn on_window_destroyed(app: &AppHandle, label: &str) {
+    if label != "main" && !label.starts_with("app-") {
+        return;
+    }
+    if app_windows(app).iter().all(|w| w.label() == label) && app.webview_windows().contains_key(crate::mcp::WINDOW) {
+        app.exit(0);
+    }
+}
