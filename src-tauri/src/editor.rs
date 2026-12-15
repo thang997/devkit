@@ -315,13 +315,13 @@ fn write_registration(exe: &str) -> Result<(), String> {
     set(&format!("Software\\Classes\\{PROGID}"), None, "Text Document")?;
     set(&format!("Software\\Classes\\{PROGID}"), Some("FriendlyTypeName"), "Text Document")?;
     set(&format!("Software\\Classes\\{PROGID}\\DefaultIcon"), None, &format!("\"{exe}\",0"))?;
-    set(&format!("Software\\Classes\\{PROGID}\\Application"), Some("ApplicationName"), "DevStation")?;
+    set(&format!("Software\\Classes\\{PROGID}\\Application"), Some("ApplicationName"), "Dev Kit")?;
     set(&format!("Software\\Classes\\{PROGID}\\shell\\open\\command"), None, &open)?;
     let exe_name = std::path::Path::new(exe).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "devstation.exe".into());
-    set(&format!("Software\\Classes\\Applications\\{exe_name}"), Some("FriendlyAppName"), "DevStation")?;
+    set(&format!("Software\\Classes\\Applications\\{exe_name}"), Some("FriendlyAppName"), "Dev Kit")?;
     set(&format!("Software\\Classes\\Applications\\{exe_name}\\shell\\open\\command"), None, &open)?;
-    set("Software\\DevStation\\Capabilities", Some("ApplicationName"), "DevStation")?;
-    set("Software\\DevStation\\Capabilities", Some("ApplicationDescription"), "DevStation — PDF viewer, text editor")?;
+    set("Software\\DevStation\\Capabilities", Some("ApplicationName"), "Dev Kit")?;
+    set("Software\\DevStation\\Capabilities", Some("ApplicationDescription"), "Dev Kit — PDF viewer, text editor")?;
     for ext in TEXT_EXTS {
         set(&format!("Software\\Classes\\{ext}\\OpenWithProgids"), Some(PROGID), "")?;
         set(&format!("Software\\Classes\\Applications\\{exe_name}\\SupportedTypes"), Some(ext), "")?;

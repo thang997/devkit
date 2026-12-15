@@ -38,7 +38,7 @@ mod update;
 #[tauri::command]
 fn app_info() -> serde_json::Value {
     serde_json::json!({
-        "name": "DevStation",
+        "name": "Dev Kit",
         "version": env!("CARGO_PKG_VERSION"),
     })
 }

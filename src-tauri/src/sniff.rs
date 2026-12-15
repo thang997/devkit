@@ -165,7 +165,7 @@ fn add_stream(app: &AppHandle, label: &str, s: Stream) {
     };
     emit(app, label, false);
     if let Some(w) = app.get_webview_window(label) {
-        let t = format!("DevStation — {n} video stream(s) captured · return to Video Translate to pick one");
+        let t = format!("Dev Kit — {n} video stream(s) captured · return to Video Translate to pick one");
         // Không gọi set_title ngay trong callback COM (đang ở luồng giao diện) — đẩy sang luồng khác.
         std::thread::spawn(move || {
             let _ = w.set_title(&t);
@@ -289,7 +289,7 @@ pub async fn sniff_open(app: AppHandle, window: tauri::Window, url: String) -> R
     sessions().lock().unwrap().insert(label.clone(), Sess { owner: window.label().to_string(), streams: Vec::new(), seen: HashSet::new(), title: String::new() });
     let host = parsed.host_str().unwrap_or("").to_string();
     let w = WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(parsed))
-        .title(format!("DevStation — Capture video · {host} · press Play on the video"))
+        .title(format!("Dev Kit — Capture video · {host} · press Play on the video"))
         .inner_size(1200.0, 820.0)
         // Trang xem phim hay bật cửa sổ quảng cáo khi bấm Play → chặn mọi cửa sổ mới.
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)

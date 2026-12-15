@@ -244,7 +244,7 @@ const allowProd = { type: "boolean", description: "Cho phép lệnh GHI trên k�
 export const TOOLS: ToolDef[] = [
   {
     name: "devstation_list",
-    description: "Liệt kê kết nối/đối tượng đã lưu trong DevStation: kết nối Database, Redis, host SSH, tunnel, request HTTP đã lưu. Không chứa mật khẩu.",
+    description: "Liệt kê kết nối/đối tượng đã lưu trong Dev Kit: kết nối Database, Redis, host SSH, tunnel, request HTTP đã lưu. Không chứa mật khẩu.",
     inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["all", "db", "redis", "ssh", "tunnel", "http"], description: "Mặc định all" } } },
     annotations: { readOnlyHint: true },
     run: async ({ kind = "all" }) => {
@@ -386,7 +386,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: "tunnel",
-    description: "Quản lý tunnel SSH đã lưu (chạy nền trong DevStation): list / start / stop. Dùng khi cần nối tới dịch vụ sau tunnel (vd. DB nội bộ qua cổng local).",
+    description: "Quản lý tunnel SSH đã lưu (chạy nền trong Dev Kit): list / start / stop. Dùng khi cần nối tới dịch vụ sau tunnel (vd. DB nội bộ qua cổng local).",
     inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "start", "stop"] }, name: { type: "string", description: "Tên hoặc id tunnel (start/stop)" } }, required: ["action"] },
     run: async ({ action, name }) => {
       const live = await invoke<{ id: string; status: string; msg: string }[]>("tunnel_bg_list").catch(() => []);

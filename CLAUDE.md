@@ -2,6 +2,7 @@
 
 Workbench cho lập trình viên trên Windows: **Git · HTTP client (Postman mini) · SSH · Tiện ích** trong một cửa sổ.
 **Giấy phép thư viện:** từ 12/2026 người dùng bỏ ràng buộc "chỉ MIT/Apache/BSD" — được dùng thư viện tốt nhất kể cả GPL/AGPL. Nhưng app phát hành CÔNG KHAI (GitHub Releases) → thư viện GPL/AGPL ưu tiên chạy như **chương trình riêng tải lần đầu** (MuPDF `mutool.exe`, ffmpeg — gói trong `stt.rs`, kiểm SHA-256), KHÔNG liên kết vào `devstation.exe` (liên kết AGPL = cả app phải công bố mã nguồn).
+**Tên hiển thị: "Dev Kit"** (từ 12/2026): tiêu đề cửa sổ, màn hình chính, khay, chuỗi locale, tên trong "Open with" (FriendlyAppName/ApplicationName). **Tên nội bộ GIỮ "DevStation"** — `productName`/`identifier` (đổi = NSIS cài sang thư mục mới, updater/autostart/liên kết file trỏ exe cũ, mất localStorage), thư mục `%LOCALAPPDATA%/DevStation`, dịch vụ keyring `DevStation *` (đổi = mất mật khẩu đã lưu), khoá localStorage `devstation.*`, khoá registry, tên giá trị HKCU Run, `app` trong file xuất cấu hình, tên server MCP `devstation`.
 Tách ra từ PonTea Toolkit (D:\toolkit) nhưng là repo riêng, không dùng chung code.
 
 Khác PonTea: PonTea là launcher "gọi lên 10 giây rồi đóng"; DevStation là app **mở cả ngày**,

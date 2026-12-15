@@ -196,7 +196,7 @@ export function Launcher({ inline = false }: { inline?: boolean }) {
   if (inline) {
     return (
       <div className="home">
-        <h1>DevStation{version && <span className="home-version">v{version}</span>}</h1>
+        <h1>Dev Kit{version && <span className="home-version">v{version}</span>}</h1>
         <p className="muted">{tr("shell.pickAnAppToStartApps")}</p>
         {box}
         <p className="muted small">

@@ -2,7 +2,7 @@
 //!
 //! - **Đóng cửa sổ cuối cùng = thu xuống khay** (không thoát): JS gọi `tray_close_request` trong `onCloseRequested`
 //!   (windows.ts) → còn đúng một cửa sổ `main`/`app-*` đang hiện thì Rust ẩn nó và trả true (JS chặn huỷ cửa sổ).
-//!   App vẫn chạy: phiên SSH, tunnel nền, kiểm tra cập nhật… Bấm icon = hiện lại. Tắt hẳn: menu "Thoát DevStation".
+//!   App vẫn chạy: phiên SSH, tunnel nền, kiểm tra cập nhật… Bấm icon = hiện lại. Tắt hẳn: menu "Thoát Dev Kit".
 //!   Tắt tuỳ chọn → đóng cửa sổ cuối là thoát như cũ. Lưu ở `%LOCALAPPDATA%/DevStation/tray.json`.
 //! - **Menu chuột phải**: mở DevStation · mở app (cửa sổ đang ẩn nhận `ds-tray-launch` → `launchApp`) · tunnel nền
 //!   (bật/tắt từng cái, dừng tất cả — `tunsup.rs`) · đóng = thu xuống khay · khởi động cùng Windows (chạy ẩn `--tray`) · thoát.
@@ -97,8 +97,8 @@ fn set_autostart(on: bool) {
 /// Chuỗi menu theo ngôn ngữ.
 fn tx(vi: bool, key: &str) -> &'static str {
     match (key, vi) {
-        ("open", false) => "Open DevStation",
-        ("open", true) => "Mở DevStation",
+        ("open", false) => "Open Dev Kit",
+        ("open", true) => "Mở Dev Kit",
         ("apps", false) => "Open app",
         ("apps", true) => "Mở app",
         ("tunnels", false) => "Tunnels",
@@ -107,12 +107,12 @@ fn tx(vi: bool, key: &str) -> &'static str {
         ("noTunnel", true) => "Chưa có tunnel (tạo trong app SSH)",
         ("stopAll", false) => "Stop all tunnels",
         ("stopAll", true) => "Dừng tất cả tunnel",
-        ("closeToTray", false) => "Closing the last window keeps DevStation in the tray",
+        ("closeToTray", false) => "Closing the last window keeps Dev Kit in the tray",
         ("closeToTray", true) => "Đóng cửa sổ cuối = thu xuống khay",
         ("autostart", false) => "Start with Windows (hidden in tray)",
         ("autostart", true) => "Khởi động cùng Windows (ẩn dưới khay)",
-        ("quit", false) => "Quit DevStation",
-        ("quit", true) => "Thoát DevStation",
+        ("quit", false) => "Quit Dev Kit",
+        ("quit", true) => "Thoát Dev Kit",
         ("running", false) => "running",
         ("running", true) => "đang chạy",
         ("starting", false) => "connecting…",
@@ -210,7 +210,7 @@ pub fn refresh(app: &AppHandle) {
         let _ = tray.set_menu(Some(menu));
     }
     let running = tunnels.iter().filter(|t| t.status.is_some()).count();
-    let tip = if running > 0 { format!("DevStation — {running} {}", tx(vi, "tipTunnels")) } else { "DevStation".to_string() };
+    let tip = if running > 0 { format!("Dev Kit — {running} {}", tx(vi, "tipTunnels")) } else { "Dev Kit".to_string() };
     let _ = tray.set_tooltip(Some(tip));
 }
 
@@ -229,7 +229,7 @@ pub fn show_any(app: &AppHandle) -> Option<WebviewWindow> {
     let w = match wins.iter().find(|w| w.is_visible().unwrap_or(false)).or(wins.first()).cloned() {
         Some(w) => w,
         None => WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-            .title("DevStation")
+            .title("Dev Kit")
             .inner_size(1280.0, 800.0)
             .min_inner_size(960.0, 600.0)
             .center()
@@ -247,7 +247,7 @@ pub fn show_any(app: &AppHandle) -> Option<WebviewWindow> {
 pub fn init(app: &AppHandle) -> tauri::Result<()> {
     let menu = build_menu(app, false, &crate::tunsup::tray_list(app))?;
     let mut b = TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip("DevStation")
+        .tooltip("Dev Kit")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, ev| {

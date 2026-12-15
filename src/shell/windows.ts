@@ -61,7 +61,7 @@ export async function registerWindowApp(id: AppId | null) {
   writeReg(reg);
   try {
     const { getCurrentWebviewWindow } = await import("@tauri-apps/api/webviewWindow");
-    await getCurrentWebviewWindow().setTitle(id ? `DevStation — ${t(`apps.${id}.title` as TKey)}` : "DevStation");
+    await getCurrentWebviewWindow().setTitle(id ? `Dev Kit — ${t(`apps.${id}.title` as TKey)}` : "Dev Kit");
   } catch { /* bỏ qua */ }
 }
 
@@ -154,7 +154,7 @@ export async function launchApp(id: AppId): Promise<string | null> {
   if (existing) { await focusWindow(existing); return l; }
   const w = new WebviewWindow(l, {
     url: `index.html?app=${id}`,
-    title: `DevStation — ${t(`apps.${id}.title` as TKey)}`,
+    title: `Dev Kit — ${t(`apps.${id}.title` as TKey)}`,
     width: 1280,
     height: 800,
     minWidth: 960,

@@ -335,7 +335,7 @@ async fn handle_rpc(app: &AppHandle, msg: Value) -> Option<Value> {
                     "protocolVersion": ver,
                     "capabilities": { "tools": { "listChanged": false } },
                     "serverInfo": { "name": "devstation", "version": app.package_info().version.to_string() },
-                    "instructions": "DevStation: dùng kết nối ĐÃ LƯU trong app (DB, Redis, SSH host, HTTP collection, tunnel). Gọi devstation_list trước để biết tên kết nối. Kết nối PROD: lệnh ghi bị chặn trừ khi truyền allowProdWrite=true — chỉ làm khi người dùng yêu cầu rõ."
+                    "instructions": "Dev Kit: dùng kết nối ĐÃ LƯU trong app (DB, Redis, SSH host, HTTP collection, tunnel). Gọi devstation_list trước để biết tên kết nối. Kết nối PROD: lệnh ghi bị chặn trừ khi truyền allowProdWrite=true — chỉ làm khi người dùng yêu cầu rõ."
                 }),
             )
         }
@@ -372,7 +372,7 @@ async fn ensure_window(app: &AppHandle) -> Result<(), String> {
         // Tạo cửa sổ phải ở main thread.
         app.run_on_main_thread(move || {
             let r = WebviewWindowBuilder::new(&app2, WINDOW, WebviewUrl::App("index.html?mcp=1".into()))
-                .title("DevStation MCP")
+                .title("Dev Kit MCP")
                 .visible(false)
                 .skip_taskbar(true)
                 .build()

@@ -205,7 +205,7 @@ export function toAss(cues: Cue[], o: { width: number; height: number; origLang:
   const both = o.pick === "both";
   const head = [
     "[Script Info]",
-    "; DevStation — Speech → Text",
+    "; Dev Kit — Speech → Text",
     "ScriptType: v4.00+",
     `PlayResX: ${w}`,
     `PlayResY: ${h}`,
