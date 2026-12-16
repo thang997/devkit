@@ -312,6 +312,7 @@
     "runTheStructureSyncScriptOn": "Chạy script đồng bộ cấu trúc lên {name} / {dstDb}?",
     "runThisRoutineDdlOnProd": "Chạy câu DDL routine này trên PROD?",
     "save": "Lưu",
+    "querySaved": "Đã lưu",
     "save2": "Lưu",
     "saveCurrentSqlAsANamed": "Lưu câu SQL hiện tại thành query có tên",
     "savedQueriesForThisConnectionPick": "Query đã lưu của kết nối này — chọn để nạp, chuột phải để đổi tên/xoá",
@@ -922,7 +923,7 @@
     "noMatchingItems": "Không có mục nào khớp",
     "notAValidJsonFile": "File không phải JSON hợp lệ.",
     "onlyAvailableInsideTheApp": "Chỉ dùng được trong app.",
-    "openAnotherAppWindow": "Mở app khác — mỗi app một cửa sổ (Ctrl+G)",
+    "openAnotherAppWindow": "Mở app khác — mỗi app một cửa sổ (Ctrl+Space)",
     "opensTheAppListAnytime": "mở danh sách app bất cứ lúc nào",
     "pickAnAppToStartApps": "Chọn một app để bắt đầu — app chỉ được tải khi bạn vào.",
     "pickAnItemInTheSidebar": "Chọn một mục ở sidebar để mở tab.",
@@ -952,7 +953,7 @@
     "closePanel": "Đóng panel",
     "laterInstallsOnExit": "Chọn Để sau thì bản mới tự cài khi bạn tắt hẳn app.",
     "openSettings": "Cài đặt",
-    "appNotAllowedHere": "App này không chạy được trong cửa sổ này. Mở lại từ danh sách app (Ctrl+G) — app sẽ mở ở cửa sổ riêng."
+    "appNotAllowedHere": "App này không chạy được trong cửa sổ này. Mở lại từ danh sách app (Ctrl+Space) — app sẽ mở ở cửa sổ riêng."
   },
   "ssh": {
     "reconnectTunnel": "Kết nối lại ngay",
@@ -2012,6 +2013,7 @@
     "foldUnfold": "Gập / mở thư mục",
     "closeMenu": "Đóng menu, dropdown, hộp thoại",
     "dbRun": "Chạy câu lệnh (hoặc đoạn bôi đen)",
+    "dbSaveQuery": "Lưu query (ghi đè query đã lưu đang mở)",
     "dbEditCell": "Sửa ô đang chọn trong lưới",
     "dbCopyCell": "Copy ô đang chọn",
     "dbNull": "Đặt ô thành NULL",

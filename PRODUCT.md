@@ -20,7 +20,7 @@ Một bộ công cụ do một người tự xây cho chính quy trình của m�
 
 ## Operating Context
 
-- Mở cả ngày, nhiều giờ liền; chuyển qua lại giữa các app bằng Alt+Tab, Ctrl+G (launcher), Ctrl+1..9.
+- Mở cả ngày, nhiều giờ liền; chuyển qua lại giữa các app bằng Alt+Tab, Ctrl+Space (launcher, cả khi app đang ở khay), Ctrl+1..9.
 - Làm song song nhiều kết nối/phiên (tab) trong mỗi app; dữ liệu lớn (bảng kết quả hàng nghìn dòng, log, cây key).
 - Môi trường DEV / STAGING / PROD trộn lẫn trong cùng danh sách — phân biệt PROD là việc an toàn, không phải trang trí.
 - Dùng chuột lẫn bàn phím (đã có điều hướng ↑/↓/Enter/F2/Delete, menu và dropdown dùng phím).

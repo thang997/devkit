@@ -23,7 +23,7 @@
 
 Thay vì mở 6–8 ứng dụng riêng lẻ (GitHub Desktop, Postman, MobaXterm, Navicat, RedisInsight, Notepad++…), Dev Kit gom chúng thành các **mini app** trong cùng một bộ cài:
 
-- **Mỗi app một cửa sổ Windows riêng** — chuyển bằng Alt+Tab, mở app bằng Ctrl+G hoặc Ctrl+1..9.
+- **Mỗi app một cửa sổ Windows riêng** — chuyển bằng Alt+Tab, mở app bằng Ctrl+Space hoặc Ctrl+1..9.
 - **Dùng lại cấu hình của máy** — gọi thẳng `git`, `ssh`, `sftp` của hệ thống nên kết quả giống hệt terminal (config, hook, credential, `~/.ssh/config`).
 - **An toàn với PROD** — host / connection / thư mục gắn nhãn `DEV` · `STAGING` · `PROD`; mọi thao tác ghi lên PROD đều hỏi lại.
 - **Nhanh** — mỗi app là một chunk tải lười, danh sách lớn được ảo hoá; việc nặng (mạng, git, ssh, SQL) chạy phía Rust.
@@ -94,7 +94,7 @@ Yêu cầu: Windows 10/11 (WebView2 có sẵn). `git` và OpenSSH client trong P
 
 | Phím | Tác dụng |
 |---|---|
-| `Ctrl+G` | Danh sách app + tìm lệnh |
+| `Ctrl+Space` | Danh sách app + tìm lệnh — dùng được cả khi Dev Kit đang thu dưới khay |
 | `Ctrl+1` … `Ctrl+9` | Vào thẳng app (theo thứ tự trong launcher, kéo-thả để sắp) |
 | `Ctrl+Tab` / `Ctrl+PageUp/PageDown` | Chuyển tab trong app |
 | `Ctrl+W` / `Ctrl+Shift+W` | Đóng tab / tắt app đang chạy |

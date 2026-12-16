@@ -7,9 +7,9 @@
 //! - **Menu chuột phải**: mở DevStation · mở app (cửa sổ đang ẩn nhận `ds-tray-launch` → `launchApp`) · tunnel nền
 //!   (bật/tắt từng cái, dừng tất cả — `tunsup.rs`) · đóng = thu xuống khay · khởi động cùng Windows (chạy ẩn `--tray`) · thoát.
 //! - Ngôn ngữ menu theo app (`tray_set_lang`, cửa sổ gọi khi mở / đổi EN-VI).
-//! - **Ctrl+G khi đang nằm dưới khay** = hiện lại + mở danh sách app (`hotkey_*`): phím tắt TOÀN HỆ THỐNG chỉ được
+//! - **Ctrl+Space khi đang nằm dưới khay** = hiện lại + mở danh sách app (`hotkey_*`): phím tắt TOÀN HỆ THỐNG chỉ được
 //!   đăng ký khi không còn cửa sổ main/app-* nào hiện (thu xuống khay, mở `--tray`), gỡ ngay khi một cửa sổ được hiện /
-//!   focus → lúc Dev Kit đang mở, Ctrl+G của app khác (trình duyệt, IDE…) không bị chiếm. Cửa sổ nhận `ds-tray-home`.
+//!   focus → lúc Dev Kit đang mở, Ctrl+Space của app khác (trình duyệt, IDE…) không bị chiếm. Cửa sổ nhận `ds-tray-home`.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -45,7 +45,7 @@ pub struct TrayState {
     close_to_tray: AtomicBool,
     /// Chỉ dựng lại menu khi nội dung đổi (trạng thái tunnel đổi liên tục khi đích lỗi).
     last_sig: Mutex<String>,
-    /// Ctrl+G toàn hệ thống đang được đăng ký (chỉ khi mọi cửa sổ đã ẩn xuống khay).
+    /// Ctrl+Space toàn hệ thống đang được đăng ký (chỉ khi mọi cửa sổ đã ẩn xuống khay).
     hotkey_on: AtomicBool,
 }
 
@@ -60,17 +60,14 @@ impl Default for TrayState {
     }
 }
 
-/// Ctrl+G (Cmd+G trên macOS) — cùng phím mở launcher trong app.
+/// Ctrl+Space (cả macOS — Cmd+Space là Spotlight) — cùng phím mở launcher trong app. Trước dùng Ctrl+G rồi Ctrl+Shift+G:
+/// cả hai trùng phím của Zed (Go to Line, Git panel) / VS Code / trình duyệt khi phím toàn hệ thống được bật lúc ở khay.
 fn hotkey() -> tauri_plugin_global_shortcut::Shortcut {
     use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
-    #[cfg(target_os = "macos")]
-    let m = Modifiers::SUPER;
-    #[cfg(not(target_os = "macos"))]
-    let m = Modifiers::CONTROL;
-    Shortcut::new(Some(m), Code::KeyG)
+    Shortcut::new(Some(Modifiers::CONTROL), Code::Space)
 }
 
-/// Plugin phím tắt toàn hệ thống: bấm Ctrl+G khi app nằm dưới khay → hiện lại + mở danh sách app.
+/// Plugin phím tắt toàn hệ thống: bấm Ctrl+Space khi app nằm dưới khay → hiện lại + mở danh sách app.
 pub fn hotkey_plugin() -> tauri::plugin::TauriPlugin<Wry> {
     use tauri_plugin_global_shortcut::ShortcutState;
     tauri_plugin_global_shortcut::Builder::new()
@@ -86,7 +83,7 @@ pub fn hotkey_plugin() -> tauri::plugin::TauriPlugin<Wry> {
         .build()
 }
 
-/// Đăng ký Ctrl+G toàn hệ thống — gọi khi cửa sổ cuối vừa ẩn xuống khay. Phím đã bị app khác giữ → bỏ qua.
+/// Đăng ký Ctrl+Space toàn hệ thống — gọi khi cửa sổ cuối vừa ẩn xuống khay. Phím đã bị app khác giữ → bỏ qua.
 pub fn hotkey_on(app: &AppHandle) {
     use tauri_plugin_global_shortcut::GlobalShortcutExt;
     let st = app.state::<TrayState>();
@@ -95,11 +92,11 @@ pub fn hotkey_on(app: &AppHandle) {
     }
     match app.global_shortcut().register(hotkey()) {
         Ok(()) => st.hotkey_on.store(true, Ordering::Relaxed),
-        Err(e) => eprintln!("tray: không đăng ký được Ctrl+G toàn hệ thống: {e}"),
+        Err(e) => eprintln!("tray: không đăng ký được Ctrl+Space toàn hệ thống: {e}"),
     }
 }
 
-/// Gỡ Ctrl+G toàn hệ thống — có cửa sổ hiện lại thì Ctrl+G trả về cho app đang dùng.
+/// Gỡ Ctrl+Space toàn hệ thống — có cửa sổ hiện lại thì Ctrl+Space trả về cho app đang dùng.
 pub fn hotkey_off(app: &AppHandle) {
     use tauri_plugin_global_shortcut::GlobalShortcutExt;
     if app.state::<TrayState>().hotkey_on.swap(false, Ordering::Relaxed) {

@@ -15,7 +15,7 @@ import { closeThisWindow, isMainWindow, launchApp, registerWindowApp, windowAppP
 /**
  * Mỗi app một CỬA SỔ Windows riêng (xem shell/windows.ts) → chuyển qua lại bằng Alt+Tab.
  * Cửa sổ chính mở lên là màn hình chính (launcher); chọn app thì cửa sổ đó thành app.
- * Trong app: Ctrl+G / Ctrl+1..9 mở app khác (đã có cửa sổ thì đưa lên, chưa có thì mở cửa sổ mới).
+ * Trong app: Ctrl+Space / Ctrl+1..9 mở app khác (đã có cửa sổ thì đưa lên, chưa có thì mở cửa sổ mới).
  */
 export function Shell() {
   const activeApp = useWorkbench((s) => s.activeApp);
@@ -64,7 +64,7 @@ export function Shell() {
       }
       // F1 = bảng phím tắt chung; app Editor có bảng riêng (tự xử lý F1) nên bỏ qua khi đang ở Editor.
       else if (e.key === "F1" && !mod && !e.altKey && s.activeApp !== "editor") { e.preventDefault(); openShortcutsSheet(); }
-      else if (mod && !e.shiftKey && !e.altKey && (e.code === "KeyG" || key === "g")) {
+      else if (mod && !e.shiftKey && !e.altKey && e.code === "Space") {
         e.preventDefault();
         // Ở màn hình chính launcher đã hiện sẵn.
         if (s.activeApp) s.setLauncher(!s.launcherOpen);

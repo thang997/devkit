@@ -5,7 +5,7 @@ import { t } from "../../store/lang";
 import { repoName } from "./repos";
 
 /**
- * Log thời gian của app Git (lệnh Ctrl+G "Git: bật/tắt log thời gian", nhớ localStorage).
+ * Log thời gian của app Git (lệnh Ctrl+Space "Git: bật/tắt log thời gian", nhớ localStorage).
  * - Rust phát `git-trace` cho MỖI tiến trình git (lệnh, ms, thành công) → ghi `[git ⏱ repo] 123ms git status …`.
  * - UI ghi từng bước nạp repo (`traceStep`) và tổng (`traceDone`) → biết phần nào chậm: git hay vẽ giao diện.
  * Tắt thì không phát event, `traceStep` không làm gì.

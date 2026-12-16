@@ -13,7 +13,7 @@ export interface Tab {
 
 export type AppId = "git" | "http" | "ssh" | "tools" | "db" | "redis" | "registry" | "translate" | "pdf" | "editor" | "vtrans" | "settings";
 
-/** Một dòng trong launcher (Ctrl+G). */
+/** Một dòng trong launcher (Ctrl+Space). */
 export interface Command {
   id: string;
   title: string;

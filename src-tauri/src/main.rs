@@ -69,7 +69,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(webtr::plugin())
-        // Ctrl+G toàn hệ thống — chỉ đăng ký khi app nằm dưới khay (tray.rs `hotkey_on/off`).
+        // Ctrl+Space toàn hệ thống — chỉ đăng ký khi app nằm dưới khay (tray.rs `hotkey_on/off`).
         .plugin(tray::hotkey_plugin())
         .manage(db::DbState::default())
         .manage(ssh::SshState::default())
@@ -102,7 +102,7 @@ fn main() {
             if let Err(e) = tray::init(app.handle()) {
                 eprintln!("tray: {e}");
             } else if std::env::args().any(|a| a == tray::ARG_TRAY) {
-                // Tự chạy lúc đăng nhập, ẩn dưới khay → Ctrl+G mở được danh sách app.
+                // Tự chạy lúc đăng nhập, ẩn dưới khay → Ctrl+Space mở được danh sách app.
                 tray::hotkey_on(app.handle());
             }
             // MCP server cho Claude / AI agent (tắt mặc định, bật trong Settings).
@@ -111,7 +111,7 @@ fn main() {
         })
         // Đóng cửa sổ app (nút X) / tải lại trang: React không kịp dọn → Rust đóng mọi phiên của cửa sổ đó.
         .on_window_event(|window, ev| {
-            // Cửa sổ được hiện lại theo đường khác (mở file .pdf, mở exe lần hai…) → trả Ctrl+G cho app khác.
+            // Cửa sổ được hiện lại theo đường khác (mở file .pdf, mở exe lần hai…) → trả Ctrl+Space cho app khác.
             if let tauri::WindowEvent::Focused(true) = ev {
                 tray::hotkey_off(window.app_handle());
             }

@@ -92,7 +92,7 @@ fn err_text(out: &Output) -> String {
     format!("git thoát với mã {:?}", out.status.code())
 }
 
-/* ── Log thời gian (lệnh Ctrl+G "Git: bật/tắt log thời gian") ──
+/* ── Log thời gian (lệnh Ctrl+Space "Git: bật/tắt log thời gian") ──
  * Bật thì mỗi tiến trình git chạy qua `raw` phát event `git-trace` {cwd, args, ms, ok}; UI ghi ra panel Output.
  * Tắt thì chỉ tốn một lần đọc AtomicBool. */
 static TRACE: AtomicBool = AtomicBool::new(false);

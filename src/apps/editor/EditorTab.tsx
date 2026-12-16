@@ -49,6 +49,8 @@ const LS_PREVIEW = "devstation.editor.preview";
 /** Ngôn ngữ có xem trước. */
 const PREVIEWABLE: LangId[] = ["html"];
 const CHECKABLE: LangId[] = ["json", "xml", "javascript"];
+/** Ctrl+Space = mở danh sách app (Shell) → bỏ startCompletion của CodeMirror trên phím này (gợi ý vẫn tự hiện khi gõ). */
+const completionKeymapNoCtrlSpace = completionKeymap.filter((b) => b.key !== "Ctrl-Space");
 
 /** Thông báo ở status bar: kết quả kiểm cú pháp / lỗi chuyển đổi. */
 interface Msg { kind: "good" | "bad" | "info"; text: string; pos?: number; sel?: [number, number] }
@@ -184,7 +186,7 @@ export const EditorTab = memo(function EditorTab({ tab }: { tab: Tab }) {
       // Phím của Editor ưu tiên cao nhất (Ctrl+D = nhân đôi dòng như Notepad++, thay "chọn từ kế tiếp" của CodeMirror).
       Prec.highest(keymap.of(appKeys)),
       Prec.highest(ctrlAltHandler),
-      keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, indentWithTab]),
+      keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymapNoCtrlSpace, indentWithTab]),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) {
           if (!silent.current) scheduleDraft(id);
@@ -298,7 +300,7 @@ export const EditorTab = memo(function EditorTab({ tab }: { tab: Tab }) {
     silent.current = false;
   }, [id, tr]);
 
-  /* ── Mọi hành động (phím tắt, nút, menu, Ctrl+G) ── */
+  /* ── Mọi hành động (phím tắt, nút, menu, Ctrl+Space) ── */
   api.current.run = (a: ActionId) => {
     const v = viewRef.current;
     const d = getDoc(id);
@@ -350,7 +352,7 @@ export const EditorTab = memo(function EditorTab({ tab }: { tab: Tab }) {
     }
   };
 
-  // Lệnh từ Ctrl+G / menu toàn cục (index.tsx) gửi tới tab đang mở.
+  // Lệnh từ Ctrl+Space / menu toàn cục (index.tsx) gửi tới tab đang mở.
   useEffect(() => {
     const on = (e: Event) => {
       const { tabId, action } = (e as CustomEvent<{ tabId: string; action: ActionId }>).detail;

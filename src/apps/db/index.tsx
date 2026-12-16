@@ -682,6 +682,8 @@ interface SugSrc { tables: TableInfo[]; cols: { table: string; column: string }[
 /** Thao tác của Session cho các con memo — object ổn định, luôn gọi bản mới nhất. */
 interface SessApi {
   run: () => void;
+  /** Ctrl+S trong ô SQL: câu đang mở đã có tên → lưu đè; chưa có → hỏi tên (như nút Save). */
+  save: () => void;
   openDb: (db: string) => void;
   toggleExpand: (db: string) => void;
   selectDb: (db: string) => void;
@@ -698,11 +700,12 @@ interface SessApi {
 
 /** Ô soạn SQL + popup gợi ý. Giữ state văn bản riêng → gõ phím chỉ vẽ lại phần này, không vẽ lại cả phiên
  *  (cây bảng, toolbar, kết quả, khung thông tin). */
-const SqlEditor = memo(function SqlEditor({ api, textRef, src, onRun, onEmptyChange }: {
+const SqlEditor = memo(function SqlEditor({ api, textRef, src, onRun, onSave, onEmptyChange }: {
   api: RefObject<SqlApi | null>;
   textRef: RefObject<HTMLTextAreaElement | null>;
   src: SugSrc;
   onRun: () => void;
+  onSave: () => void;
   onEmptyChange: (empty: boolean) => void;
 }) {
   const tr = useT();
@@ -807,6 +810,10 @@ const SqlEditor = memo(function SqlEditor({ api, textRef, src, onRun, onEmptyCha
           if ((e.ctrlKey || e.metaKey) && (e.key === "Enter" || e.key === "r" || e.key === "R")) {
             e.preventDefault();
             onRun();
+          }
+          if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === "KeyS") {
+            e.preventDefault();
+            onSave();
           }
         }}
       />
@@ -1126,6 +1133,9 @@ function SessionBody({ tab }: { tab: Tab }) {
   const savedQueries = useMemo(() => savedAll.filter((q) => q.connId === connId).sort((a, b) => a.name.localeCompare(b.name)), [savedAll, connId]);
   /** Tên query đang mở trong editor (để nút Lưu điền sẵn + biết đang sửa cái nào). */
   const [curQueryName, setCurQueryName] = useState("");
+  /** Vừa lưu đè bằng Ctrl+S → nút Lưu hiện "Đã lưu" một lúc. */
+  const [savedFlash, setSavedFlash] = useState(false);
+  const savedFlashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** Modal "Lưu query": null = đóng. */
   const [saveName, setSaveName] = useState<string | null>(null);
   /** Modal đổi tên query đã lưu. */
@@ -1169,6 +1179,7 @@ function SessionBody({ tab }: { tab: Tab }) {
   const sessImpl = useRef<SessApi | null>(null);
   const sessApi = useMemo<SessApi>(() => ({
     run: () => sessImpl.current!.run(),
+    save: () => sessImpl.current!.save(),
     openDb: (db) => sessImpl.current!.openDb(db),
     toggleExpand: (db) => sessImpl.current!.toggleExpand(db),
     selectDb: (db) => sessImpl.current!.selectDb(db),
@@ -1544,6 +1555,19 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
     const sql = getSql();
     const picked = el && el.selectionStart !== el.selectionEnd ? sql.slice(el.selectionStart, el.selectionEnd) : sql;
     void exec(picked);
+  };
+  /** Ctrl+S trong ô SQL: câu đang mở là query đã lưu → ghi đè ngay (nút Lưu chớp "Đã lưu"); chưa có tên → modal đặt tên. */
+  const saveCurrentQuery = () => {
+    const sql = getSql();
+    if (!sql.trim()) return;
+    if (curQueryName && savedQueries.some((q) => q.name === curQueryName)) {
+      saveQuery(connId, curQueryName, sql);
+      setSavedFlash(true);
+      clearTimeout(savedFlashTimer.current);
+      savedFlashTimer.current = setTimeout(() => setSavedFlash(false), 1500);
+    } else {
+      setSaveName(curQueryName || deriveQueryName(sql));
+    }
   };
   /** EXPLAIN câu lệnh đang chọn (hoặc cả ô), giữ nguyên câu trong ô soạn. */
   const runExplain = () => {
@@ -1936,6 +1960,7 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
   // Bản mới nhất của các thao tác cho `sessApi` (ổn định) — con memo gọi qua đây, không cần vẽ lại khi Session đổi.
   sessImpl.current = {
     run: runEditor,
+    save: saveCurrentQuery,
     openDb,
     toggleExpand,
     selectDb: setSelDb,
@@ -2002,8 +2027,8 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
           <button
             onClick={() => { const sql = getSql(); if (!sql.trim()) return; setSaveName(curQueryName || deriveQueryName(sql)); }}
             disabled={sqlEmpty}
-            title={tr("db.saveCurrentSqlAsANamed")}
-          ><Save /> {tr("db.save")}</button>
+            title={`${tr("db.saveCurrentSqlAsANamed")} (Ctrl+S)`}
+          >{savedFlash ? <Check /> : <Save />} <Swap on={savedFlash} a={tr("db.querySaved")} b={tr("db.save")} /></button>
           {conn.driver !== "cassandra" && (
             <button onClick={() => setSyncOpen(true)} title={tr("db.syncStructureBetweenDatabasesPickServer")}><ArrowLeftRight /> Struct sync</button>
           )}
@@ -2037,6 +2062,7 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
           textRef={editor}
           src={sugSrc}
           onRun={sessApi.run}
+          onSave={sessApi.save}
           onEmptyChange={setSqlEmpty}
         />
         {error && <div className="error-box">{error}</div>}

@@ -4,7 +4,7 @@ import { Modal } from "./Modal";
 import { useT, type TKey } from "../store/lang";
 
 /**
- * Bảng phím tắt CHUNG của DevStation (F1 ở mọi app trừ Editor — Editor có bảng riêng —, Ctrl+G "Phím tắt").
+ * Bảng phím tắt CHUNG của DevStation (F1 ở mọi app trừ Editor — Editor có bảng riêng —, Ctrl+Space "Phím tắt").
  * Liệt kê phím toàn cục (Shell) + quy ước danh sách/cây dùng chung (listNav/rowKey) + phím riêng hay dùng của từng app.
  * Thêm phím tắt mới ở đâu thì ghi vào đây (khoá locale `keys.*`).
  */
@@ -13,7 +13,7 @@ const GROUPS: { title: TKey; items: Row[] }[] = [
   {
     title: "keys.gGlobal",
     items: [
-      { keys: "Ctrl+G", label: "keys.launcher" },
+      { keys: "Ctrl+Space", label: "keys.launcher" },
       { keys: "Ctrl+1 … 9", label: "keys.appByOrder" },
       { keys: "Ctrl+Tab · Ctrl+PgUp/PgDn", label: "keys.switchTab" },
       { keys: "Ctrl+W", label: "keys.closeTab" },
@@ -40,6 +40,7 @@ const GROUPS: { title: TKey; items: Row[] }[] = [
     title: "keys.gDb",
     items: [
       { keys: "Ctrl+Enter · Ctrl+R", label: "keys.dbRun" },
+      { keys: "Ctrl+S", label: "keys.dbSaveQuery" },
       { keys: "Enter · F2", label: "keys.dbEditCell" },
       { keys: "Ctrl+C", label: "keys.dbCopyCell" },
       { keys: "Delete", label: "keys.dbNull" },

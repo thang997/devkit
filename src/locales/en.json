@@ -312,6 +312,7 @@
     "runTheStructureSyncScriptOn": "Run the structure sync script on {name} / {dstDb}?",
     "runThisRoutineDdlOnProd": "Run this routine DDL on PROD?",
     "save": "Save",
+    "querySaved": "Saved",
     "save2": "Save",
     "saveCurrentSqlAsANamed": "Save current SQL as a named query",
     "savedQueriesForThisConnectionPick": "Saved queries for this connection — pick to load, right-click to rename/delete",
@@ -922,7 +923,7 @@
     "noMatchingItems": "No matching items",
     "notAValidJsonFile": "Not a valid JSON file.",
     "onlyAvailableInsideTheApp": "Only available inside the app.",
-    "openAnotherAppWindow": "Open another app — each app has its own window (Ctrl+G)",
+    "openAnotherAppWindow": "Open another app — each app has its own window (Ctrl+Space)",
     "opensTheAppListAnytime": "opens the app list anytime",
     "pickAnAppToStartApps": "Pick an app to start — apps load only when you open them.",
     "pickAnItemInTheSidebar": "Pick an item in the sidebar to open a tab.",
@@ -952,7 +953,7 @@
     "closePanel": "Close panel",
     "laterInstallsOnExit": "Choose Later and the update installs automatically when you fully close the app.",
     "openSettings": "Settings",
-    "appNotAllowedHere": "This app can't run in this window. Open it from the app list (Ctrl+G) — it opens in its own window."
+    "appNotAllowedHere": "This app can't run in this window. Open it from the app list (Ctrl+Space) — it opens in its own window."
   },
   "ssh": {
     "reconnectTunnel": "Reconnect now",
@@ -2012,6 +2013,7 @@
     "foldUnfold": "Collapse / expand a folder",
     "closeMenu": "Close menu, dropdown or dialog",
     "dbRun": "Run the statement (or the selection)",
+    "dbSaveQuery": "Save the query (overwrites the open saved query)",
     "dbEditCell": "Edit the current grid cell",
     "dbCopyCell": "Copy the current cell",
     "dbNull": "Set the cell to NULL",

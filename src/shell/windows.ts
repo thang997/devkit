@@ -7,7 +7,7 @@ import { t, type TKey } from "../store/lang";
  * Mỗi app một CỬA SỔ Windows riêng (kiểu "New Window" của VS Code) → chuyển qua lại bằng Alt+Tab.
  *
  * - Cửa sổ đầu tiên (label "main") mở lên là màn hình chính; chọn app ở đó thì CHÍNH cửa sổ này thành app đó.
- * - Đang ở trong một app mà mở app khác (Ctrl+G / Ctrl+1..9) → app đó đã có cửa sổ thì đưa lên trước,
+ * - Đang ở trong một app mà mở app khác (Ctrl+Space / Ctrl+1..9) → app đó đã có cửa sổ thì đưa lên trước,
  *   chưa có thì mở cửa sổ mới `index.html?app=<id>` (label `app-<id>`).
  * - Sổ đăng ký cửa sổ→app nằm ở localStorage (dùng chung mọi cửa sổ, cùng origin); luôn kiểm tra lại
  *   cửa sổ còn tồn tại trước khi dùng (sổ có thể còn mục cũ nếu app bị tắt ngang).
@@ -197,8 +197,8 @@ export function unregisterOnClose() {
     });
     // Menu khay "Mở app" → Rust hiện cửa sổ này rồi báo; cửa sổ tự quyết (chứa luôn / đưa cửa sổ của app lên / mở mới).
     void me.listen<AppId>("ds-tray-launch", (ev) => void launchApp(ev.payload));
-    // Ctrl+G toàn hệ thống khi app nằm dưới khay (tray.rs) → Rust hiện cửa sổ này; đang trong app thì mở danh sách app
-    // (như Ctrl+G), đang ở màn hình chính thì đó đã là danh sách app.
+    // Ctrl+Space toàn hệ thống khi app nằm dưới khay (tray.rs) → Rust hiện cửa sổ này; đang trong app thì mở danh sách app
+    // (như Ctrl+Space), đang ở màn hình chính thì đó đã là danh sách app.
     void me.listen("ds-tray-home", () => {
       const s = useWorkbench.getState();
       if (s.activeApp) s.setLauncher(true);

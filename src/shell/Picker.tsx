@@ -38,6 +38,7 @@ export function Picker({
   onClose,
   onOpen,
   collapsibleGroups,
+  busy,
 }: {
   label: ReactNode;
   items: PickerItem[];
@@ -57,6 +58,8 @@ export function Picker({
   onClose?: () => void;
   /** Panel vừa mở (vd. nạp dữ liệu phụ lười, chỉ khi người dùng cần xem). */
   onOpen?: () => void;
+  /** Thao tác do chính ô này gây ra đang chạy (vd. đổi nhánh) → `aria-busy`: khoá nhưng không mờ (styles.css). */
+  busy?: boolean;
   /** Nhóm (có tên) thành thư mục gập/mở được, MẶC ĐỊNH ĐÓNG mỗi lần mở panel; đang lọc thì mở hết nhóm có mục khớp.
    *  Bàn phím: tiêu đề nhóm nằm trong vòng ↑/↓, Enter/Space/→ mở, ← đóng. */
   collapsibleGroups?: boolean;
@@ -206,6 +209,7 @@ export function Picker({
         ref={btn}
         title={title}
         disabled={disabled}
+        aria-busy={busy || undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => { setOpen(!open); setQ(""); }}

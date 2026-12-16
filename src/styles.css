@@ -107,6 +107,12 @@ button.primary:disabled, button.primary:disabled:hover,
 button.danger:not(.icon-btn):disabled, button.danger:not(.icon-btn):disabled:hover {
   background: var(--bg-3); border: 1px solid var(--line); color: var(--muted); opacity: 1;
 }
+/* Nút đang chạy chính thao tác của nó (`aria-busy`, vòng xoay thay icon): vẫn khoá để không bấm lặp nhưng KHÔNG mờ /
+   không xám — trước đây vòng xoay nằm trên nút mờ 0.5 trông như nút bị tắt chứ không phải đang chạy. */
+button[aria-busy="true"]:disabled, button[aria-busy="true"]:disabled:hover { opacity: 1; cursor: progress; }
+button.primary[aria-busy="true"]:disabled, button.primary[aria-busy="true"]:disabled:hover {
+  background: var(--primary); border-color: #0000; color: #fff;
+}
 
 /* Nền theo theme qua biến (--bg-1: đen sâu ở theme tối, trắng ở theme sáng). KHÔNG đặt cứng #010409 — trước đây ở theme
    sáng mọi ô nhập của mọi app thành nền đen, chữ gõ vào không thấy. */
@@ -359,7 +365,7 @@ kbd {
   border-radius: 3px; padding: 0 5px; font-size: 11px; font-family: inherit; color: var(--fg);
 }
 
-/* ── Launcher (màn hình chính + Ctrl+G) ────── */
+/* ── Launcher (màn hình chính + Ctrl+Space) ────── */
 .home { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding-top: 12vh; gap: 6px; background: var(--bg); }
 .home h1 { margin: 0; font-weight: 600; }
 .launcher-backdrop { position: fixed; inset: 0; background: #010409b3; display: flex; justify-content: center; padding-top: 80px; z-index: 10; }

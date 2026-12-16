@@ -263,12 +263,12 @@ Phẳng. Chiều sâu ở trạng thái nghỉ đến từ các bậc nền (wel
 ### Navigation
 - **Thanh tab:** tab muted, tab đang mở nền surface + gạch chân Tab Coral 2px; tab PROD gạch chân đỏ. ←/→ chuyển, Delete đóng.
 - **Sidebar:** hàng 4px×10px, chọn = Selection Wash, PROD = nền đỏ nhạt + nhãn chữ; click = chọn, double-click / Enter = mở, F2 đổi tên.
-- **Launcher (Ctrl+G):** hộp 600px nổi, ô tìm 14px, mục đang chọn Selection Wash, ↑/↓ tự cuộn.
+- **Launcher (Ctrl+Space, kể cả khi app đang ở khay):** hộp 600px nổi, ô tìm 14px, mục đang chọn Selection Wash, ↑/↓ tự cuộn.
 
 ### Feedback
 - **Lỗi:** `.error-box` (nền đỏ 10%, viền đỏ 30%, chữ đỏ nhạt, vuông), hiển thị tại chỗ, không popup.
 - **Cảnh báo / thông tin:** dòng chữ nhỏ có icon (`.webtr-msg`, vàng `webtr-warn` / xanh `webtr-ok`).
-- **Loading:** một kiểu vòng xoay duy nhất `.spinner` (16px; 12px trong nút / hàng) qua `<Loading>` / `<Spinner>`.
+- **Loading:** một kiểu vòng xoay duy nhất `.spinner` (16px; 12px trong nút / hàng) qua `<Loading>` / `<Spinner>`. Thao tác do một nút gây ra: vòng xoay thay icon của chính nút đó, nút mang `aria-busy` (styles.css giữ nút rõ, không mờ 0.5); tiến trình chi tiết đặt ở tooltip của vòng xoay.
 - **Tiến trình:** `.update-bar` 6px, phần chạy màu primary; không biết % thì chạy vòng lặp.
 - **Copy:** mọi nút Copy gọi `copyText` → toast "Copied to clipboard" phía trên status bar.
 
@@ -292,7 +292,7 @@ Phẳng. Chiều sâu ở trạng thái nghỉ đến từ các bậc nền (wel
 ### Quy ước khi viết phần mới
 - **Giá trị:** chỉ dùng màu, cỡ chữ (9 / 10 / 11 / 12 / 13 / 14px, tiêu đề 1.5em), khoảng cách (4 / 6 / 8 / 12 / 16px), bo góc (0 / 3px / 2em) và bóng (`--shadow-float`, `--shadow-overlay`) đã khai báo ở trên; màu luôn qua biến CSS. Giá trị mới dùng ở ≥2 chỗ → thêm biến + ghi vào tệp này.
 - **Thành phần dùng chung (tái sử dụng trước khi tạo mới):** `Modal`, `confirmDialog`, `Picker`, `Combo`, `ContextMenu`, `Loading` / `Spinner`, `Swap`, `Splitter`, `TabbedLayout`, `copyText` (toast), `listNav` / `rowKey`, `AppIcon` — đều ở `src/shell/`; lớp CSS chung ở `src/styles.css` (`.pane`, `.side-item`, `.tree-row`, `.toolbar`, `.form`, `.field`, `.error-box`, `.env-tag` / `.prod-tag`, `.badge`).
-- **Trạng thái bắt buộc cho mỗi thành phần tương tác:** bình thường, rê chuột (`--bg-3`), đang chọn (`--sel`; hàng PROD đang chọn giữ sắc đỏ + vạch trong 2px), focus bàn phím (`:focus-visible` vòng 2px `--accent`; phần tử không phải `button` thì có `role` + `tabIndex={0}` + Enter/Space), vô hiệu (mờ 0.5, nút chính/nguy hiểm chuyển xám), đang tải (`<Spinner />` thay icon trong nút, `<Loading />` cho vùng), lỗi (`.error-box` tại chỗ), trống (`.empty` hoặc `muted small pad` trong sidebar).
+- **Trạng thái bắt buộc cho mỗi thành phần tương tác:** bình thường, rê chuột (`--bg-3`), đang chọn (`--sel`; hàng PROD đang chọn giữ sắc đỏ + vạch trong 2px), focus bàn phím (`:focus-visible` vòng 2px `--accent`; phần tử không phải `button` thì có `role` + `tabIndex={0}` + Enter/Space), vô hiệu (mờ 0.5, nút chính/nguy hiểm chuyển xám), đang tải (`<Spinner />` thay icon NGAY TRÊN nút vừa bấm + `aria-busy` trên nút — nút vẫn khoá nhưng không mờ / không xám; không dựng dòng "đang chạy…" riêng trên thanh công cụ; `<Loading />` cho vùng), lỗi (`.error-box` tại chỗ), trống (`.empty` hoặc `muted small pad` trong sidebar).
 - **Chân form / hộp thoại:** `[Thử kết nối]` bên trái, khoảng giãn, rồi `[Xoá]` (khi đang sửa) · `[Huỷ]` · `[nút chính]` — nút Huỷ luôn đứng TRƯỚC nút chính, nút chính luôn cuối cùng.
 - **PROD:** mọi hàng thuộc PROD (kể cả con của thư mục PROD) tô nền đỏ nhạt (`.prod`), có nhãn chữ; thao tác ghi lên PROD hỏi bằng `confirmDialog` (không dùng khung đỏ báo lỗi).
 - **Cỡ cửa sổ:** app desktop, cửa sổ tối thiểu 960×600 — không có mốc màn hình di động. Dưới ~1100px: sidebar thu gọn được (Ctrl+B), các cột kéo giãn bằng `Splitter` và nhớ kích thước; màn hình form một cột giữ tối đa 760px; hàng nút dùng `flex-wrap`.

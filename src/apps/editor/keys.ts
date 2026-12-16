@@ -1,7 +1,7 @@
 /**
  * Phím tắt của Editor — MỘT nguồn cho cả keymap CodeMirror (`cm`) lẫn bảng "Phím tắt" (F1).
  * `action` = id hành động do EditorTab xử lý; mục không có `action` là phím có sẵn của CodeMirror (chỉ để hiển thị).
- * Tránh phím toàn cục của DevStation: Ctrl+G (launcher), Ctrl+B, Ctrl+Tab, Ctrl+1..9, Ctrl+`, Ctrl+W, Ctrl+Shift+W.
+ * Tránh phím toàn cục của DevStation: Ctrl+Space (launcher), Ctrl+B, Ctrl+Tab, Ctrl+1..9, Ctrl+`, Ctrl+W, Ctrl+Shift+W.
  */
 import type { TKey } from "../../store/lang";
 

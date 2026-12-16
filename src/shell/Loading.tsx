@@ -8,8 +8,8 @@ import { useT } from "../store/lang";
  * - `inline`: nằm cùng dòng chữ (toolbar, thanh trạng thái).
  * Trong nút bấm dùng `<Spinner />` thay icon.
  */
-export function Spinner({ className }: { className?: string }) {
-  return <span className={`spinner ${className ?? ""}`} aria-hidden />;
+export function Spinner({ className, title }: { className?: string; title?: string }) {
+  return <span className={`spinner ${className ?? ""}`} title={title} aria-hidden />;
 }
 
 export function Loading({ label, variant = "center", className, style, title }: {

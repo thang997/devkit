@@ -149,7 +149,7 @@ function EditorApp() {
   );
 }
 
-/** Gửi hành động tới tab Editor đang mở (lệnh trong Ctrl+G). */
+/** Gửi hành động tới tab Editor đang mở (lệnh trong Ctrl+Space). */
 const toActive = (action: ActionId) => () => {
   const tabId = useWorkbench.getState().apps.editor.activeTabId;
   if (tabId) window.dispatchEvent(new CustomEvent("ds-editor-action", { detail: { tabId, action } }));

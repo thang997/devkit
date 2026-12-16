@@ -3,7 +3,7 @@ import { Welcome } from "../../shell/Welcome";
 import "./git.css";
 import { Swap } from "../../shell/Swap";
 import { copyText } from "../../shell/clipboard";
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import type { AppModule, Tab } from "../types";
@@ -14,7 +14,7 @@ import { Picker } from "../../shell/Picker";
 import { ContextMenu, type CtxItem } from "../../shell/ContextMenu";
 import { Modal } from "../../shell/Modal";
 import { Splitter, useSplitSize } from "../../shell/Resizable";
-import { Loading } from "../../shell/Loading";
+import { Loading, Spinner } from "../../shell/Loading";
 import { rowKey } from "../../shell/listNav";
 import { git, errText, type Branch, type Commit, type FileChange, type GitAccount, type RemoteOp, type Status } from "./api";
 import { CommitView, FileDiff } from "./DiffParts";
@@ -51,7 +51,7 @@ async function addRepos(): Promise<string> {
 }
 
 /* Các thao tác cần nhập thêm (tài khoản, clone) mở dạng MODAL, không phải tab.
-   Mỗi cái một cờ nhỏ dùng chung cho mọi nơi gọi (sidebar, màn trống, lệnh Ctrl+G). */
+   Mỗi cái một cờ nhỏ dùng chung cho mọi nơi gọi (sidebar, màn trống, lệnh Ctrl+Space). */
 function makeToggle() {
   let open = false;
   const subs = new Set<() => void>();
@@ -168,9 +168,15 @@ function makeValue<T>(init: T) {
 }
 type ValueStore<T> = ReturnType<typeof makeValue<T>>;
 
-function BusyLabel({ busy, progress }: { busy: string; progress: ValueStore<string> }) {
+/** Nút đang chạy thao tác: vòng xoay thay icon, ngay trên chính nút (không còn dòng "đang chạy…" chung trên thanh công cụ).
+ *  Tiến trình fetch/pull/push (`git-progress`) hiện ở tooltip của vòng xoay. */
+function BusyIcon({ on, icon, progress }: { on: boolean; icon: ReactNode; progress?: ValueStore<string> }) {
+  if (!on) return <>{icon}</>;
+  return progress ? <ProgressSpinner progress={progress} /> : <Spinner />;
+}
+function ProgressSpinner({ progress }: { progress: ValueStore<string> }) {
   const p = progress.use();
-  return <Loading variant="inline" className="small progress-text" label={p || busy} />;
+  return <Spinner title={p || undefined} />;
 }
 
 /** Hành động của ô commit — truyền qua ref ổn định để `CommitBox` (memo) không vẽ lại theo RepoView. */
@@ -182,7 +188,7 @@ interface CommitBoxApi {
 }
 
 /** Ô message + nút Commit: state message nằm ở đây → gõ phím chỉ vẽ lại khối này. */
-const CommitBox = memo(function CommitBox({ api, suggestedMsg, branch, ready, checkedCount, showUndo, canUndo, undoShort }: {
+const CommitBox = memo(function CommitBox({ api, suggestedMsg, branch, ready, checkedCount, showUndo, canUndo, undoShort, running }: {
   api: { current: CommitBoxApi };
   suggestedMsg: string;
   branch: string | null;
@@ -192,6 +198,8 @@ const CommitBox = memo(function CommitBox({ api, suggestedMsg, branch, ready, ch
   showUndo: boolean;
   canUndo: boolean;
   undoShort: string | undefined;
+  /** Thao tác của ô này đang chạy ("commit" / "undo") → vòng xoay trên đúng nút đó. */
+  running: string;
 }) {
   const tr = useT();
   const [message, setMessage] = useState("");
@@ -212,15 +220,16 @@ const CommitBox = memo(function CommitBox({ api, suggestedMsg, branch, ready, ch
         {/* Chỉ hiện khi có commit chưa push để bỏ — không có thì giữ chỗ trống cho Commit. */}
         {showUndo && (
           <button
+            aria-busy={running === "undo" || undefined}
             disabled={!canUndo}
             onClick={() => api.current.undo()}
             title={tr("git.undoLastCommitKeepChangesIn")}
           >
-            <Undo2 /><span className="ellipsis">{tr("git.undoCommit2")} {undoShort}</span>
+            <BusyIcon on={running === "undo"} icon={<Undo2 />} /><span className="ellipsis">{tr("git.undoCommit2")} {undoShort}</span>
           </button>
         )}
-        <button className="primary grow" disabled={!canCommit} onClick={commit}>
-          <GitCommitHorizontal /><span className="ellipsis">Commit{checkedCount ? ` ${checkedCount} ${tr("git.files")}` : ""}</span>
+        <button className="primary grow" aria-busy={running === "commit" || undefined} disabled={!canCommit} onClick={commit}>
+          <BusyIcon on={running === "commit"} icon={<GitCommitHorizontal />} /><span className="ellipsis">Commit{checkedCount ? ` ${checkedCount} ${tr("git.files")}` : ""}</span>
         </button>
       </div>
     </>
@@ -247,6 +256,11 @@ function RepoView({ tab }: { tab: Tab }) {
   /** Commit cuối đã push → không cho bỏ commit (phải force push mới đẩy được). */
   const [headPushed, setHeadPushed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  /** Nút gây ra thao tác đang chạy ("fetch", "pull", "push", "commit", "stash", "branch"…) → vòng xoay hiện trên nút đó.
+   *  Thao tác từ menu chuột phải / modal (không có nút trên thanh) → "" → vòng xoay ở nút Reload status. */
+  const [busyKey, setBusyKey] = useState("");
+  /** Bấm Reload status tay → nút đó xoay tới khi đọc xong. */
+  const [reloading, setReloading] = useState(false);
   const progress = useMemo(() => makeValue(""), []);
   const setProgress = progress.set;
   const [error, setError] = useState("");
@@ -364,8 +378,9 @@ function RepoView({ tab }: { tab: Tab }) {
   }, [selected, path, status]);
 
   /** Bọc một thao tác: hiện trạng thái bận, ghi log, báo lỗi tại chỗ, xong thì làm mới. */
-  const run = async (label: string, fn: () => Promise<unknown>) => {
+  const run = async (label: string, fn: () => Promise<unknown>, key = "") => {
     setBusy(label);
+    setBusyKey(key);
     setError("");
     try {
       const out = await fn();
@@ -375,6 +390,7 @@ function RepoView({ tab }: { tab: Tab }) {
       log(`[${repoName(path)}] ${label} ✗ ${errText(e)}`);
     } finally {
       setBusy(null);
+      setBusyKey("");
       setProgress("");
       await refresh(true);
     }
@@ -391,7 +407,7 @@ function RepoView({ tab }: { tab: Tab }) {
       } finally {
         un();
       }
-    });
+    }, op);
 
   const files = status?.files ?? [];
   const conflicts = files.filter((f) => f.kind === "conflict");
@@ -484,7 +500,7 @@ function RepoView({ tab }: { tab: Tab }) {
       const out = await git.commit(path, msg);
       setMessage("");
       return out;
-    });
+    }, "commit");
   boxApi.current.commit = (msg) => void commit(msg);
   /** Xác nhận dùng chung (confirmDialog) thay cho các khung đỏ inline trước đây. */
   const askDiscard = (list: FileChange[]) =>
@@ -512,7 +528,7 @@ function RepoView({ tab }: { tab: Tab }) {
       setMessage(msg);
       setSelected(null);
       return tr("git.undidCommitChangesAreStillStaged", { short: c.short });
-    });
+    }, "undo");
   };
 
   const doDiscard = (list: FileChange[]) => {
@@ -535,6 +551,7 @@ function RepoView({ tab }: { tab: Tab }) {
   /** Chuyển nhánh; nếu git từ chối vì còn thay đổi chưa commit thì mở hộp hỏi mang theo (không báo lỗi đỏ). */
   const doSwitch = async (t: SwitchTarget) => {
     setBusy(t.label);
+    setBusyKey("branch");
     setError("");
     try {
       await git.switchBranch(path, t.branch, t.create, t.track);
@@ -548,6 +565,7 @@ function RepoView({ tab }: { tab: Tab }) {
       }
     } finally {
       setBusy(null);
+      setBusyKey("");
       await refresh(true);
     }
   };
@@ -555,7 +573,7 @@ function RepoView({ tab }: { tab: Tab }) {
   /** Chuyển nhánh kèm mang theo thay đổi chưa commit (stash → switch → pop phía Rust). */
   const doSwitchBring = (t: SwitchTarget) => {
     setSwitchDirty(null);
-    void run(`${t.label} ${tr("git.bringChangesAlong")}`, () => git.switchBringChanges(path, t.branch, t.create, t.track));
+    void run(`${t.label} ${tr("git.bringChangesAlong")}`, () => git.switchBringChanges(path, t.branch, t.create, t.track), "branch");
   };
 
   const selectCommit = useCallback((c: Commit) => setSelected({ type: "commit", commit: c }), []);
@@ -689,7 +707,7 @@ function RepoView({ tab }: { tab: Tab }) {
 
   const doMerge = (b: string) => {
     setMergeOpen(false);
-    void run(`merge ${b}`, () => git.merge(path, b));
+    void run(`merge ${b}`, () => git.merge(path, b), "merge");
   };
 
   const doRenameBranch = (b: Branch, name: string) => {
@@ -742,8 +760,9 @@ function RepoView({ tab }: { tab: Tab }) {
           <Picker
             title={tr("git.switchBranch")}
             disabled={!!busy}
+            busy={busyKey === "branch"}
             filterPlaceholder={tr("git.filterBranches")}
-            label={<><span className="branch-glyph"><GitBranch /></span> {status?.branch ?? `(detached ${status?.head ?? ""})`}</>}
+            label={<><span className="branch-glyph"><BusyIcon on={busyKey === "branch"} icon={<GitBranch />} /></span> {status?.branch ?? `(detached ${status?.head ?? ""})`}</>}
             items={branchItems}
             onPick={(id) => (id === "\u0000new" ? setNewBranch("") : switchTo(id))}
             onItemContextMenu={(id, e, close) => {
@@ -766,7 +785,7 @@ function RepoView({ tab }: { tab: Tab }) {
                 if (e.key === "Enter" && newBranch.trim()) {
                   const n = newBranch.trim();
                   setNewBranch(null);
-                  void run(`${tr("git.createBranch")} ${n}`, () => git.switchBranch(path, n, true));
+                  void run(`${tr("git.createBranch")} ${n}`, () => git.switchBranch(path, n, true), "branch");
                 }
               }}
             />
@@ -774,35 +793,44 @@ function RepoView({ tab }: { tab: Tab }) {
           </>
         )}
         <button
+          aria-busy={busyKey === "merge" || undefined}
           disabled={!!busy || branches.filter((b) => !b.current).length === 0}
           onClick={() => setMergeOpen(true)}
           title={tr("git.mergeAnotherBranchIntoTheCurrent")}
         >
-          <GitMerge /> Merge
+          <BusyIcon on={busyKey === "merge"} icon={<GitMerge />} /> Merge
         </button>
         <span className="muted small ellipsis git-upstream" title={status?.upstream ?? path}>
           {status?.upstream ? `→ ${status.upstream}` : status ? tr("git.noUpstream") : ""}
         </span>
         <span className="grow" />
-        {busy && <BusyLabel busy={busy} progress={progress} />}
-        <button className="icon-btn" disabled={!!busy} onClick={() => void refresh(true)} title={tr("git.reloadStatus")}><RefreshCw /></button>
+        <button
+          className="icon-btn"
+          aria-busy={reloading || (!!busy && !busyKey) || undefined}
+          disabled={!!busy || reloading}
+          onClick={() => { setReloading(true); void refresh(true).finally(() => setReloading(false)); }}
+          title={tr("git.reloadStatus")}
+        ><BusyIcon on={reloading || (!!busy && !busyKey)} icon={<RefreshCw />} /></button>
         {/* Nhóm remote tách riêng khỏi các nút khác để không bấm nhầm; mỗi nút chỉ bật khi có việc để làm. */}
         <div className="remote-actions">
           <button
+            aria-busy={busyKey === "fetch" || undefined}
             disabled={!!busy}
             onClick={() => remote("fetch", "fetch")}
             title={tr("git.fetchDownloadNewCommitsFromRemote")}
           >
-            <CloudDownload /> Fetch
+            <BusyIcon on={busyKey === "fetch"} icon={<CloudDownload />} progress={progress} /> Fetch
           </button>
           <button
+            aria-busy={busyKey === "pull" || undefined}
             disabled={!!busy || !status?.behind}
             onClick={() => remote("pull", "pull")}
             title={status?.behind ? tr("git.pullFetchCommitsFromRemoteInto", { behind: status.behind }) : tr("git.noCommitsOnRemoteToPull")}
           >
-            <ArrowDownToLine /> Pull{status?.behind ? ` ${status.behind}` : ""}
+            <BusyIcon on={busyKey === "pull"} icon={<ArrowDownToLine />} progress={progress} /> Pull{status?.behind ? ` ${status.behind}` : ""}
           </button>
           <button
+            aria-busy={busyKey === pushOp || undefined}
             disabled={!!busy || (!!status?.upstream && !status.ahead)}
             onClick={() => remote(pushOp, pushOp === "push" ? "push" : "publish")}
             title={
@@ -813,11 +841,11 @@ function RepoView({ tab }: { tab: Tab }) {
                   : tr("git.noCommitsToPush")
             }
           >
-            <ArrowUpFromLine /> {status?.upstream ? `Push${status.ahead ? ` ${status.ahead}` : ""}` : "Publish"}
+            <BusyIcon on={busyKey === pushOp} icon={<ArrowUpFromLine />} progress={progress} /> {status?.upstream ? `Push${status.ahead ? ` ${status.ahead}` : ""}` : "Publish"}
           </button>
         </div>
-        <button disabled={!!busy || !files.length} onClick={() => run("stash", () => git.stash(path, false))} title={tr("git.stashShelveAllChangesInclNew")}><Archive />Stash</button>
-        <button disabled={!!busy || !status?.stashCount} onClick={() => run("stash pop", () => git.stash(path, true))} title={status?.stashCount ? tr("git.popRestoreStashedChanges") : tr("git.noStashToPop")}><ArchiveRestore />Pop{status?.stashCount ? ` (${status.stashCount})` : ""}</button>
+        <button aria-busy={busyKey === "stash" || undefined} disabled={!!busy || !files.length} onClick={() => run("stash", () => git.stash(path, false), "stash")} title={tr("git.stashShelveAllChangesInclNew")}><BusyIcon on={busyKey === "stash"} icon={<Archive />} />Stash</button>
+        <button aria-busy={busyKey === "pop" || undefined} disabled={!!busy || !status?.stashCount} onClick={() => run("stash pop", () => git.stash(path, true), "pop")} title={status?.stashCount ? tr("git.popRestoreStashedChanges") : tr("git.noStashToPop")}><BusyIcon on={busyKey === "pop"} icon={<ArchiveRestore />} />Pop{status?.stashCount ? ` (${status.stashCount})` : ""}</button>
       </div>
 
       {error && <div className="error-box pre">{error}</div>}
@@ -902,10 +930,10 @@ function RepoView({ tab }: { tab: Tab }) {
               <div className={`merge-banner${conflicts.length ? " bad" : ""}`}>
                 <GitMerge />
                 <span className="grow">{conflicts.length ? tr("git.mergingConflicts", { n: conflicts.length }) : tr("git.mergingResolved")}</span>
-                <button disabled={!!busy} onClick={() => void (async () => {
+                <button aria-busy={busyKey === "abort" || undefined} disabled={!!busy} onClick={() => void (async () => {
                   if (!(await confirmDialog({ message: tr("git.abortMergeConfirm"), confirmLabel: tr("git.abortMerge") }))) return;
-                  void run("merge --abort", () => git.mergeAbort(path));
-                })()}><X /> {tr("git.abortMerge")}</button>
+                  void run("merge --abort", () => git.mergeAbort(path), "abort");
+                })()}><BusyIcon on={busyKey === "abort"} icon={<X />} /> {tr("git.abortMerge")}</button>
               </div>
             )}
             {conflicts.length > 0 && (
@@ -934,7 +962,7 @@ function RepoView({ tab }: { tab: Tab }) {
                 headerAction={
                   <>
                     <button className="icon-btn danger" title={tr("git.discardAllChangesResetToHead")} onClick={askDiscardAll}><Undo2 /></button>
-                    <button className="icon-btn" title={tr("git.stashAllChanges")} onClick={() => run(tr("git.stashAll"), () => git.stash(path, false))}><Archive /></button>
+                    <button className="icon-btn" title={tr("git.stashAllChanges")} onClick={() => run(tr("git.stashAll"), () => git.stash(path, false), "stash")}><BusyIcon on={busyKey === "stash"} icon={<Archive />} /></button>
                   </>
                 }
                 unchecked={unchecked}
@@ -953,6 +981,7 @@ function RepoView({ tab }: { tab: Tab }) {
             showUndo={showUndo}
             canUndo={canUndo}
             undoShort={history[0]?.short}
+            running={busy && (busyKey === "commit" || busyKey === "undo") ? busyKey : ""}
           />
         </div>
         <Splitter axis="x" live="prev" min={200} max={600} onResize={(d) => setChangesW((w) => w + d)} onReset={() => setChangesW(280)} />

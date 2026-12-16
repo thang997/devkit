@@ -4,7 +4,7 @@ import { Modal } from "../../shell/Modal";
 import { useT } from "../../store/lang";
 import { SHORTCUTS } from "./keys";
 
-/** Bảng phím tắt của Editor (F1 / nút bàn phím / Ctrl+G "Editor: phím tắt") — đọc từ `SHORTCUTS` (cùng nguồn với keymap). */
+/** Bảng phím tắt của Editor (F1 / nút bàn phím / Ctrl+Space "Editor: phím tắt") — đọc từ `SHORTCUTS` (cùng nguồn với keymap). */
 let open = false;
 const subs = new Set<() => void>();
 export const openShortcuts = () => { open = true; subs.forEach((f) => f()); };
