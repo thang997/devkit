@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { openShortcutsSheet, ShortcutsSheetHost } from "./ShortcutsSheet";
 import { ChevronUp, Settings2, SquareTerminal, X } from "lucide-react";
 import { appById, orderedApps } from "../apps/registry";
-import { requestCloseTabs, useWorkbench } from "../store/workbench";
+import { requestCloseTabs, runQuitGuards, useWorkbench } from "../store/workbench";
 import { toggleTheme, useTheme } from "../store/theme";
 import { toggleLang, useLang, useT, type TKey } from "../store/lang";
 import { AppHost } from "./AppHost";
@@ -77,7 +77,8 @@ export function Shell() {
       else if (mod && e.shiftKey && key === "w" && s.activeApp) {
         // Ctrl+Shift+W: tắt hẳn app (đóng mọi tab; cửa sổ riêng của app thì đóng luôn cửa sổ).
         e.preventDefault();
-        s.unloadApp(s.activeApp);
+        const app = s.activeApp;
+        void runQuitGuards(app).then((ok) => { if (ok) useWorkbench.getState().unloadApp(app); });
       }
       else if (mod && key === "w" && s.activeApp) {
         const tabId = s.apps[s.activeApp].activeTabId;

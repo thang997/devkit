@@ -187,6 +187,21 @@ export function setCloseGuard(appId: AppId, guard: CloseGuard | null) {
   else closeGuards.delete(appId);
 }
 
+/* ── Hỏi trước khi đóng cửa sổ ──
+ * App đăng ký (vd. HTTP: còn request chưa lưu → Lưu / Không lưu / Huỷ). windows.ts gọi `runQuitGuards` khi người dùng đóng
+ * cửa sổ mà cửa sổ bị HUỶ thật (thu xuống khay thì không hỏi — tab còn nguyên). false = người dùng chọn Huỷ, giữ cửa sổ. */
+const quitGuards = new Map<AppId, () => Promise<boolean>>();
+export function setQuitGuard(appId: AppId, guard: (() => Promise<boolean>) | null) {
+  if (guard) quitGuards.set(appId, guard);
+  else quitGuards.delete(appId);
+}
+/** `only` = chỉ hỏi app đó (Ctrl+Shift+W tắt một app); bỏ trống = mọi app đang chạy trong cửa sổ (đóng cửa sổ). */
+export async function runQuitGuards(only?: AppId): Promise<boolean> {
+  const mounted = useWorkbench.getState().mounted;
+  for (const [appId, g] of quitGuards) if ((only ? appId === only : mounted.includes(appId)) && !(await g())) return false;
+  return true;
+}
+
 export async function requestCloseTabs(ids: string[]) {
   const s = useWorkbench.getState();
   const byApp = new Map<AppId, string[]>();

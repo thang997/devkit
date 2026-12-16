@@ -94,7 +94,7 @@ Yêu cầu: Windows 10/11 (WebView2 có sẵn). `git` và OpenSSH client trong P
 
 | Phím | Tác dụng |
 |---|---|
-| `Ctrl+Space` | Danh sách app + tìm lệnh — dùng được cả khi Dev Kit đang thu dưới khay |
+| `Ctrl+Space` | Danh sách app + tìm lệnh. Đang ở app khác / Dev Kit thu dưới khay: gọi Dev Kit lên |
 | `Ctrl+1` … `Ctrl+9` | Vào thẳng app (theo thứ tự trong launcher, kéo-thả để sắp) |
 | `Ctrl+Tab` / `Ctrl+PageUp/PageDown` | Chuyển tab trong app |
 | `Ctrl+W` / `Ctrl+Shift+W` | Đóng tab / tắt app đang chạy |

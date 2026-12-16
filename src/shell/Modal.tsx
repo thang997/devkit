@@ -32,11 +32,17 @@ export function Modal({
   // Mở: nhớ phần tử đang focus, đưa focus vào modal (nếu bên trong chưa có ô autoFocus). Đóng: trả focus lại.
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
+    const box = boxRef.current;
     const t = setTimeout(() => {
       const el = boxRef.current;
       if (el && !el.contains(document.activeElement)) el.focus();
     }, 0);
-    return () => { clearTimeout(t); if (prev && prev.isConnected) prev.focus(); };
+    return () => {
+      clearTimeout(t);
+      // Như ContextMenu: lệnh đóng modal tự focus chỗ khác thì không cướp lại.
+      const a = document.activeElement;
+      if (prev && prev.isConnected && (!a || a === document.body || box?.contains(a))) prev.focus();
+    };
   }, []);
   /** Tab / Shift+Tab xoay vòng trong modal, không lọt ra phía sau nền mờ. */
   const trapTab = (e: React.KeyboardEvent) => {

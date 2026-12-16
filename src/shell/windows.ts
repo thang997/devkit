@@ -1,6 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 import type { AppId } from "../apps/types";
-import { useWorkbench } from "../store/workbench";
+import { runQuitGuards, useWorkbench } from "../store/workbench";
 import { t, type TKey } from "../store/lang";
 
 /**
@@ -193,6 +193,8 @@ export function unregisterOnClose() {
     void me.onCloseRequested(async (e) => {
       const hidden = await core.invoke<boolean>("tray_close_request").catch(() => false);
       if (hidden) { e.preventDefault(); return; }
+      // Cửa sổ sắp bị huỷ (không thu khay) → app có dữ liệu chưa lưu được hỏi trước (HTTP).
+      if (!(await runQuitGuards())) { e.preventDefault(); return; }
       drop();
     });
     // Menu khay "Mở app" → Rust hiện cửa sổ này rồi báo; cửa sổ tự quyết (chứa luôn / đưa cửa sổ của app lên / mở mới).

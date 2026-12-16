@@ -70,6 +70,32 @@ function tokenize(src: string): string[] {
   return out;
 }
 
+/** `$(date +%s)` (giây Unix) trong lệnh shell → biến động `{{$timestamp}}` của HTTP client (mỗi lần gửi một giá trị mới). */
+const shellVars = (s: string) => s.replace(/\$\(\s*date\s+\+%s\s*\)/g, "{{$timestamp}}");
+
+/**
+ * Tách heredoc (`<<EOF`, `<<'EOF'`, `<<-EOF`) ra khỏi lệnh: trả lệnh còn lại + nội dung stdin.
+ * Dùng cho `curl … -d @- <<EOF\n{json}\nEOF` (body đọc từ stdin). Delimiter không nháy → shell sẽ thay biến:
+ * chỉ đổi `$(date +%s)`, phần còn lại giữ nguyên văn.
+ */
+function splitHeredoc(src: string): { cmd: string; stdin: string | null } {
+  const lines = src.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const m = /(^|[^<])<<(-?)\s*(['"]?)([A-Za-z_][\w-]*)\3/.exec(lines[i]);
+    if (!m) continue;
+    const [all, pre, dash, quote, delim] = m;
+    let end = i + 1;
+    const isEnd = (l: string) => (dash ? l.replace(/^\t+/, "") : l).trimEnd() === delim;
+    while (end < lines.length && !isEnd(lines[end])) end++;
+    let body = lines.slice(i + 1, end).map((l) => (dash ? l.replace(/^\t+/, "") : l)).join("\n");
+    if (!quote) body = shellVars(body);
+    const head = lines[i].slice(0, m.index) + pre + lines[i].slice(m.index + all.length);
+    const cmd = [...lines.slice(0, i), head, ...lines.slice(end + 1)].join("\n");
+    return { cmd, stdin: body };
+  }
+  return { cmd: src, stdin: null };
+}
+
 const b64 = (s: string) => {
   try {
     // Hỗ trợ ký tự ngoài Latin1.
@@ -95,7 +121,8 @@ const SKIP_WITH_ARG = new Set([
 
 /** Tách một lệnh curl thành request. Trả null nếu không ra được URL. */
 export function parseCurl(input: string): ParsedCurl | null {
-  const toks = tokenize(input.trim());
+  const { cmd, stdin } = splitHeredoc(input.trim());
+  const toks = tokenize(cmd).map(shellVars);
   if (!toks.length) return null;
   let start = 0;
   if (/^curl(\.exe)?$/i.test(toks[0])) start = 1;
@@ -126,7 +153,15 @@ export function parseCurl(input: string): ParsedCurl | null {
     if (t === "-b" || t === "--cookie") { headers.push({ name: "Cookie", value: arg(), on: true }); continue; }
     if (t === "-u" || t === "--user") { headers.push({ name: "Authorization", value: `Basic ${b64(arg())}`, on: true }); continue; }
     if (t === "-d" || t === "--data" || t === "--data-raw" || t === "--data-ascii" || t === "--data-binary" || t === "--data-urlencode") {
-      dataParts.push(arg()); continue;
+      const v = arg();
+      dataParts.push(v === "@-" && stdin !== null ? stdin.trim() : v); continue;
+    }
+    if (t === "--json") {                                   // curl ≥ 7.82: body JSON + Content-Type/Accept JSON
+      const v = arg();
+      dataParts.push(v === "@-" && stdin !== null ? stdin.trim() : v);
+      if (!headers.some((h) => h.name.toLowerCase() === "content-type")) headers.push({ name: "Content-Type", value: "application/json", on: true });
+      if (!headers.some((h) => h.name.toLowerCase() === "accept")) headers.push({ name: "Accept", value: "application/json", on: true });
+      continue;
     }
     if (t === "-G" || t === "--get") { getMode = true; continue; }
     if (t === "-I" || t === "--head") { isHead = true; continue; }

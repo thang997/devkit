@@ -1,5 +1,5 @@
 import { useSyncExternalStore, type ReactNode } from "react";
-import { Check, Trash2, X } from "lucide-react";
+import { Check, Save, Trash2, X } from "lucide-react";
 import { Modal } from "./Modal";
 import { t, useT } from "../store/lang";
 
@@ -9,8 +9,11 @@ interface Req {
   confirmLabel: string;
   danger: boolean;
   icon?: ReactNode;
-  resolve: (ok: boolean) => void;
+  /** Nút thứ ba (vd. "Không lưu") đứng trước Huỷ — chỉ `choiceDialog`. */
+  alt?: { label: string; icon: ReactNode };
+  resolve: (v: Answer) => void;
 }
+type Answer = boolean | "alt";
 
 let current: Req | null = null;
 const subs = new Set<() => void>();
@@ -26,7 +29,8 @@ export function confirmDialog(opts: {
   icon?: ReactNode;
 }): Promise<boolean> {
   let req: Req | null = null;
-  const p = new Promise<boolean>((resolve) => {
+  const p = new Promise<boolean>((resolveAny) => {
+    const resolve = (v: Answer) => resolveAny(v === true);
     // Nếu có hộp cũ chưa trả lời → coi như huỷ nó.
     current?.resolve(false);
     current = req = {
@@ -49,7 +53,24 @@ export function dismissConfirm(p: Promise<boolean>) {
 }
 const owners = new WeakMap<Req, Promise<boolean>>();
 
-function close(ok: boolean) {
+/** Hỏi "Lưu thay đổi?" ba lựa chọn: Lưu / Không lưu / Huỷ (đóng hộp = Huỷ). Thứ tự chân: Không lưu · Huỷ · Lưu. */
+export function saveChangesDialog(opts: { title?: string; message: string }): Promise<"save" | "discard" | "cancel"> {
+  return new Promise((resolve) => {
+    current?.resolve(false);
+    current = {
+      title: opts.title ?? t("shell.unsavedTitle"),
+      message: opts.message,
+      confirmLabel: t("shell.save"),
+      danger: false,
+      icon: <Save />,
+      alt: { label: t("shell.dontSave"), icon: <Trash2 /> },
+      resolve: (v) => resolve(v === "alt" ? "discard" : v ? "save" : "cancel"),
+    };
+    emit();
+  });
+}
+
+function close(ok: Answer) {
   const c = current;
   current = null;
   emit();
@@ -67,6 +88,7 @@ export function ConfirmHost() {
         <div style={{ whiteSpace: "pre-line" }}>{req.message}</div>
         <div className="toolbar">
           <span className="grow" />
+          {req.alt && <button className="danger" onClick={() => close("alt")}>{req.alt.icon}{req.alt.label}</button>}
           <button onClick={() => close(false)}><X />{tr("shell.cancel")}</button>
           <button className={`primary ${req.danger ? "danger" : ""}`} autoFocus onClick={() => close(true)}>{req.icon ?? (req.danger ? <Trash2 /> : <Check />)}{req.confirmLabel}</button>
         </div>

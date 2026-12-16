@@ -7,9 +7,11 @@
 //! - **Menu chuột phải**: mở DevStation · mở app (cửa sổ đang ẩn nhận `ds-tray-launch` → `launchApp`) · tunnel nền
 //!   (bật/tắt từng cái, dừng tất cả — `tunsup.rs`) · đóng = thu xuống khay · khởi động cùng Windows (chạy ẩn `--tray`) · thoát.
 //! - Ngôn ngữ menu theo app (`tray_set_lang`, cửa sổ gọi khi mở / đổi EN-VI).
-//! - **Ctrl+Space khi đang nằm dưới khay** = hiện lại + mở danh sách app (`hotkey_*`): phím tắt TOÀN HỆ THỐNG chỉ được
-//!   đăng ký khi không còn cửa sổ main/app-* nào hiện (thu xuống khay, mở `--tray`), gỡ ngay khi một cửa sổ được hiện /
-//!   focus → lúc Dev Kit đang mở, Ctrl+Space của app khác (trình duyệt, IDE…) không bị chiếm. Cửa sổ nhận `ds-tray-home`.
+//! - **Ctrl+Space khi Dev Kit không ở phía trước** = gọi Dev Kit lên (`hotkey_*`): phím tắt TOÀN HỆ THỐNG được đăng ký
+//!   khi không còn cửa sổ nào của Dev Kit được focus (chuyển sang app khác, thu nhỏ, thu xuống khay, mở `--tray`), gỡ ngay
+//!   khi một cửa sổ Dev Kit được focus → trong Dev Kit, Ctrl+Space vẫn là phím mở launcher của webview. Bấm khi đang ở
+//!   khay = hiện + mở danh sách app (`ds-tray-home`); bấm khi cửa sổ chỉ nằm sau app khác / thu nhỏ = đưa cửa sổ dùng
+//!   gần nhất lên trước (bấm thêm lần nữa mới mở launcher). Cái giá: lúc đó Ctrl+Space của app khác (gợi ý code của Zed…) bị chiếm.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -45,8 +47,10 @@ pub struct TrayState {
     close_to_tray: AtomicBool,
     /// Chỉ dựng lại menu khi nội dung đổi (trạng thái tunnel đổi liên tục khi đích lỗi).
     last_sig: Mutex<String>,
-    /// Ctrl+Space toàn hệ thống đang được đăng ký (chỉ khi mọi cửa sổ đã ẩn xuống khay).
+    /// Ctrl+Space toàn hệ thống đang được đăng ký (khi không cửa sổ nào của Dev Kit được focus).
     hotkey_on: AtomicBool,
+    /// Cửa sổ main/app-* được focus gần nhất — Ctrl+Space từ app khác đưa đúng cửa sổ này lên.
+    last_focused: Mutex<String>,
 }
 
 impl Default for TrayState {
@@ -56,6 +60,7 @@ impl Default for TrayState {
             close_to_tray: AtomicBool::new(read_close_to_tray()),
             last_sig: Mutex::new(String::new()),
             hotkey_on: AtomicBool::new(false),
+            last_focused: Mutex::new(String::new()),
         }
     }
 }
@@ -67,27 +72,35 @@ fn hotkey() -> tauri_plugin_global_shortcut::Shortcut {
     Shortcut::new(Some(Modifiers::CONTROL), Code::Space)
 }
 
-/// Plugin phím tắt toàn hệ thống: bấm Ctrl+Space khi app nằm dưới khay → hiện lại + mở danh sách app.
+/// Plugin phím tắt toàn hệ thống: bấm Ctrl+Space khi Dev Kit không ở phía trước → gọi lên; đang ở khay thì mở luôn danh sách app.
 pub fn hotkey_plugin() -> tauri::plugin::TauriPlugin<Wry> {
     use tauri_plugin_global_shortcut::ShortcutState;
     tauri_plugin_global_shortcut::Builder::new()
         .with_handler(|app, sc, ev| {
             if ev.state() == ShortcutState::Pressed && *sc == hotkey() {
                 hotkey_off(app);
+                let in_tray = !app_windows(app).iter().any(|w| w.is_visible().unwrap_or(false));
                 if let Some(w) = show_any(app) {
-                    // Cửa sổ đang chứa app → mở launcher (overlay); đang ở màn hình chính → đã là danh sách app.
-                    let _ = app.emit_to(w.label(), "ds-tray-home", ());
+                    // Từ khay: cửa sổ đang chứa app → mở launcher (overlay); đang ở màn hình chính → đã là danh sách app.
+                    if in_tray {
+                        let _ = app.emit_to(w.label(), "ds-tray-home", ());
+                    }
                 }
             }
         })
         .build()
 }
 
-/// Đăng ký Ctrl+Space toàn hệ thống — gọi khi cửa sổ cuối vừa ẩn xuống khay. Phím đã bị app khác giữ → bỏ qua.
+/// Có cửa sổ nào của Dev Kit (kể cả Web Translate, Bắt video…) đang được focus không.
+fn any_focused(app: &AppHandle) -> bool {
+    app.webview_windows().values().any(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false))
+}
+
+/// Đăng ký Ctrl+Space toàn hệ thống — gọi khi Dev Kit mất focus / ẩn xuống khay. Phím đã bị app khác giữ → bỏ qua.
 pub fn hotkey_on(app: &AppHandle) {
     use tauri_plugin_global_shortcut::GlobalShortcutExt;
     let st = app.state::<TrayState>();
-    if st.hotkey_on.load(Ordering::Relaxed) || app_windows(app).iter().any(|w| w.is_visible().unwrap_or(false)) {
+    if st.hotkey_on.load(Ordering::Relaxed) || any_focused(app) {
         return;
     }
     match app.global_shortcut().register(hotkey()) {
@@ -96,12 +109,29 @@ pub fn hotkey_on(app: &AppHandle) {
     }
 }
 
-/// Gỡ Ctrl+Space toàn hệ thống — có cửa sổ hiện lại thì Ctrl+Space trả về cho app đang dùng.
+/// Gỡ Ctrl+Space toàn hệ thống — Dev Kit được focus thì Ctrl+Space về lại webview (mở launcher trong app).
 pub fn hotkey_off(app: &AppHandle) {
     use tauri_plugin_global_shortcut::GlobalShortcutExt;
     if app.state::<TrayState>().hotkey_on.swap(false, Ordering::Relaxed) {
         let _ = app.global_shortcut().unregister(hotkey());
     }
+}
+
+/// Sự kiện focus của mọi cửa sổ (main.rs `on_window_event`). Được focus → gỡ phím, nhớ cửa sổ main/app-*. Mất focus →
+/// chờ một nhịp rồi mới đăng ký: chuyển giữa hai cửa sổ Dev Kit cũng phát Focused(false) trước Focused(true) của cửa sổ kia.
+pub fn on_focus(app: &AppHandle, label: &str, focused: bool) {
+    if focused {
+        hotkey_off(app);
+        if label == "main" || label.starts_with("app-") {
+            *app.state::<TrayState>().last_focused.lock().unwrap() = label.to_string();
+        }
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        hotkey_on(&app);
+    });
 }
 
 fn settings_file() -> std::path::PathBuf {
@@ -277,10 +307,14 @@ fn app_windows(app: &AppHandle) -> Vec<WebviewWindow> {
     v
 }
 
-/// Hiện lại DevStation: cửa sổ đang ẩn/thu nhỏ (ưu tiên main); không còn cửa sổ nào → mở màn hình chính.
+/// Hiện lại DevStation: cửa sổ dùng gần nhất nếu còn hiện, không thì cửa sổ đang hiện/thu nhỏ (ưu tiên main), cửa sổ đang
+/// ẩn; không còn cửa sổ nào → mở màn hình chính.
 pub fn show_any(app: &AppHandle) -> Option<WebviewWindow> {
     let wins = app_windows(app);
-    let w = match wins.iter().find(|w| w.is_visible().unwrap_or(false)).or(wins.first()).cloned() {
+    let last = app.state::<TrayState>().last_focused.lock().unwrap().clone();
+    let visible = |w: &&WebviewWindow| w.is_visible().unwrap_or(false);
+    let picked = wins.iter().filter(visible).find(|w| w.label() == last).or_else(|| wins.iter().find(visible)).or(wins.first());
+    let w = match picked.cloned() {
         Some(w) => w,
         None => WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
             .title("Dev Kit")

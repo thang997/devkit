@@ -25,8 +25,14 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
   const pick = (it: CtxItem) => { if (it.disabled) return; onClose(); it.action?.(); };
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    ref.current?.focus();
-    return () => { if (prev && prev.isConnected) prev.focus(); };
+    const menu = ref.current;
+    menu?.focus();
+    // Chỉ trả focus khi focus vẫn ở menu (đã gỡ → body). Lệnh vừa chọn tự đưa focus đi chỗ khác (ô đổi tên autoFocus…)
+    // thì giữ nguyên — trước đây cướp focus về hàng cũ → ô đổi tên mất focus, onBlur kết thúc sửa ngay (Rename không chạy).
+    return () => {
+      const a = document.activeElement;
+      if (prev && prev.isConnected && (!a || a === document.body || menu?.contains(a))) prev.focus();
+    };
   }, []);
   const onMenuKey = (e: React.KeyboardEvent) => {
     if (!usable.length) return;

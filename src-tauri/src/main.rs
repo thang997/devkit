@@ -69,7 +69,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(webtr::plugin())
-        // Ctrl+Space toàn hệ thống — chỉ đăng ký khi app nằm dưới khay (tray.rs `hotkey_on/off`).
+        // Ctrl+Space toàn hệ thống — đăng ký khi không cửa sổ Dev Kit nào được focus (tray.rs `hotkey_on/off`).
         .plugin(tray::hotkey_plugin())
         .manage(db::DbState::default())
         .manage(ssh::SshState::default())
@@ -111,9 +111,9 @@ fn main() {
         })
         // Đóng cửa sổ app (nút X) / tải lại trang: React không kịp dọn → Rust đóng mọi phiên của cửa sổ đó.
         .on_window_event(|window, ev| {
-            // Cửa sổ được hiện lại theo đường khác (mở file .pdf, mở exe lần hai…) → trả Ctrl+Space cho app khác.
-            if let tauri::WindowEvent::Focused(true) = ev {
-                tray::hotkey_off(window.app_handle());
+            // Ctrl+Space toàn hệ thống: Dev Kit mất focus → đăng ký (gọi Dev Kit lên), được focus → gỡ (tray.rs `on_focus`).
+            if let tauri::WindowEvent::Focused(f) = ev {
+                tray::on_focus(window.app_handle(), window.label(), *f);
             }
             if let tauri::WindowEvent::Destroyed = ev {
                 owners::cleanup(window.app_handle(), window.label());

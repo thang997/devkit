@@ -2,6 +2,7 @@ import type { Env } from "../../shell/env";
 import { useSyncExternalStore } from "react";
 import { t } from "../../store/lang";
 import type { Auth, Header } from "./api";
+import type { ExtractRule } from "./extract";
 
 /** Một request đã lưu trong collection (bản gốc; mở ra tab là bản làm việc). */
 export interface SavedReq {
@@ -16,6 +17,8 @@ export interface SavedReq {
   preScript?: string;
   /** Script chạy SAU response (tuỳ chọn). */
   script?: string;
+  /** Lưu biến từ response không cần script (tab Vars). */
+  extract?: ExtractRule[];
 }
 
 export interface ReqNode {
@@ -34,6 +37,8 @@ export interface FolderNode {
   prod?: boolean;
   /** Môi trường của thư mục (DEV / STAGING / PROD), con kế thừa. `prod` luôn = (env === "prod") — thư mục cũ chỉ có prod. */
   env?: Env;
+  /** Biến riêng của thư mục: áp cho mọi request bên trong (kể cả thư mục con), đè biến chung 🔑; thư mục gần hơn thắng. */
+  vars?: Record<string, string>;
 }
 export type TreeNode = ReqNode | FolderNode;
 
@@ -209,6 +214,32 @@ export function isUnderProd(id: string, nodes: TreeNode[] = tree, inherited = fa
     if (n.kind === "folder") { const r = isUnderProd(id, n.children, here); if (r !== null) return r; }
   }
   return null;
+}
+
+/** Đặt (value !== null) / xoá (value === null) một biến của thư mục. */
+export function setFolderVar(id: string, name: string, value: string | null) {
+  commit(updateIn(tree, id, (n) => {
+    if (n.kind !== "folder") return n;
+    const vars = { ...(n.vars ?? {}) };
+    if (value === null) delete vars[name];
+    else vars[name] = value;
+    return { ...n, vars };
+  }));
+}
+
+/** Chuỗi thư mục chứa node `id` (gốc → gần nhất, gồm chính nó nếu là thư mục). null = không tìm thấy. */
+export function folderChain(id: string, nodes: TreeNode[] = tree, path: FolderNode[] = []): FolderNode[] | null {
+  for (const n of nodes) {
+    if (n.id === id) return n.kind === "folder" ? [...path, n] : path;
+    if (n.kind === "folder") { const r = folderChain(id, n.children, [...path, n]); if (r) return r; }
+  }
+  return null;
+}
+
+/** Biến thư mục áp cho node `id` (gộp từ gốc xuống, thư mục gần hơn đè). Request chưa lưu → {}. */
+export function folderVarsFor(id: string | null): Record<string, string> {
+  if (!id) return {};
+  return Object.assign({}, ...(folderChain(id) ?? []).map((f) => f.vars ?? {}));
 }
 
 export function toggleFolder(id: string) {

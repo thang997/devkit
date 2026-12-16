@@ -30,13 +30,73 @@
 
 .script-msg { padding: 4px 10px; font-size: 12px; border-top: 1px solid var(--line); color: var(--ok); }
 
+.script-msg.danger-text { color: var(--danger); }
+
+.script-msg.warn-text { color: var(--warn); }
+
 .var-row { display: flex; align-items: center; gap: 6px; }
 
 .var-row input { flex: 1; min-width: 0; }
 
 .var-k { flex: 0 0 140px; color: var(--accent); }
 
+.extract-row { display: grid; grid-template-columns: 20px 1fr 110px 1.4fr 110px 24px; align-items: center; gap: 6px; }
+
+.extract-row input[type="checkbox"] { margin: 0; }
+
+.extract-row input { padding: 3px 7px; min-width: 0; }
+
+.extract-help { padding: 2px 2px 4px; }
+
+.extract .script-msg { border-top: 0; padding: 4px 2px; }
+
+.var-row.inherited { min-height: 24px; }
+
+.var-row.inherited .var-k { color: var(--muted); }
+
+.var-v { flex: 1; min-width: 0; }
+
+.var-from { flex: 0 0 120px; text-align: right; }
+
+.var-section { margin: 6px -12px 0; }
+
+.folder-vars { margin-left: auto; gap: 2px; font-size: 11px; color: var(--muted); }
+
+.folder-vars + .env-tag { margin-left: 4px; }
+
 .req-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+
+/* Ô nhập tô màu {{biến}} (VarField): lớp chữ tô màu đè lên, chữ thật trong suốt. */
+.varf { position: relative; display: flex; min-width: 0; }
+
+.varf > input, .varf > textarea { flex: 1; min-width: 0; width: 100%; }
+
+.varf.has > input, .varf.has > textarea { color: transparent; caret-color: var(--fg); }
+
+.varf-back {
+  position: absolute; inset: 0; pointer-events: none; overflow: hidden; color: var(--fg);
+  white-space: pre; display: flex; align-items: center; border-style: solid; border-color: transparent;
+}
+
+.varf.area .varf-back { display: block; white-space: pre-wrap; overflow-wrap: break-word; }
+
+.varf-var.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); border-radius: 2px; }
+
+.varf-var.bad { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); border-radius: 2px; }
+
+.varf-tip {
+  position: fixed; z-index: 1000; max-width: min(420px, calc(100vw - 16px)); padding: 6px 8px;
+  background: var(--bg-2); border: 1px solid var(--line); border-radius: 3px; box-shadow: var(--shadow-float);
+  font-size: 12px; pointer-events: none;
+}
+
+.varf-tip-head { display: flex; gap: 10px; justify-content: space-between; color: var(--muted); margin-bottom: 2px; }
+
+.varf-tip-src { font-size: 11px; }
+
+.varf-tip-val { color: var(--fg); overflow-wrap: anywhere; max-height: 6.5em; overflow: hidden; }
+
+.req-raw-wrap { flex: 1; min-height: 0; }
 
 .req-raw { flex: 1; width: 100%; min-height: 0; resize: none; border: 0; background: transparent; padding: 8px 10px; }
 

@@ -47,6 +47,9 @@ export function useVars(): Record<string, string> {
   );
 }
 
+/** Tên biến động có sẵn (không cần khai báo) — dùng cho tô màu {{biến}}. */
+export const DYNAMIC_VARS = ["$guid", "$randomUUID", "$timestamp", "$isoTimestamp", "$randomInt"];
+
 /** Biến động kiểu Postman: {{$guid}}, {{$timestamp}}, {{$isoTimestamp}}, {{$randomInt}}… (mỗi lần thay một giá trị mới). */
 function dynamicVar(name: string): string | undefined {
   switch (name) {
@@ -108,21 +111,57 @@ function makeExpect(actual: unknown) {
   return chain;
 }
 
+/**
+ * Biến của thư mục chứa request, cho script (vars.ts không phụ thuộc collections.ts — nơi gọi truyền vào).
+ * `folderVars` đọc MỚI mỗi lần (script vừa ghi thì getVar thấy ngay).
+ * `setFolder`: "owner" = thư mục gần nhất ĐANG có biến đó, "nearest" = thư mục gần nhất, "root" = thư mục ngoài cùng
+ * (collection Postman). Trả false nếu không có thư mục phù hợp → nơi gọi lùi về biến chung. value null = xoá.
+ */
+export interface FolderScope {
+  folderVars: () => Record<string, string>;
+  setFolder: (name: string, value: string | null, where: "owner" | "nearest" | "root") => boolean;
+}
+
+/** Hàm biến cho script: đọc = biến chung bị biến thư mục đè; ghi = vào thư mục đang có biến đó, không có thì biến chung. */
+function scriptVars(scope: FolderScope | undefined, onSet: () => void) {
+  const merged = () => ({ ...vars, ...(scope?.folderVars() ?? {}) });
+  const str = (v: unknown) => (v == null ? "" : String(v));
+  const write = (n: unknown, v: unknown, fallback: "owner" | "nearest" | "root") => {
+    const name = String(n), val = str(v);
+    onSet();
+    if (scope?.setFolder(name, val, "owner")) return;
+    if (fallback !== "owner" && scope?.setFolder(name, val, fallback)) return;
+    setVar(name, val);
+  };
+  const unset = (n: unknown) => { const name = String(n); if (!scope?.setFolder(name, null, "owner")) removeVar(name); };
+  return {
+    merged,
+    getVar: (n: unknown) => merged()[String(n)] ?? "",
+    setVar: (n: unknown, v: unknown) => write(n, v, "owner"),
+    /** Ghi vào thư mục gần nhất chứa request (request chưa lưu vào thư mục → biến chung). */
+    setFolderVar: (n: unknown, v: unknown) => write(n, v, "nearest"),
+    setCollectionVar: (n: unknown, v: unknown) => write(n, v, "root"),
+    unset,
+  };
+}
+type ScriptVars = ReturnType<typeof scriptVars>;
+
 function makePm(ctx: {
-  setVar: (n: string, v: unknown) => void;
-  getVar: (n: string) => string;
+  sv: ScriptVars;
   request: { method: string; url: string; headers: Record<string, string>; body: string };
   response?: { status: number; headers: Record<string, string>; body: string; json: unknown };
   tests: TestResult[];
 }) {
-  const scope = {
-    get: (n: string) => ctx.getVar(n),
-    set: (n: string, v: unknown) => ctx.setVar(n, v),
-    unset: (n: string) => removeVar(String(n)),
-    has: (n: string) => String(n) in vars,
-    replaceIn: (t: string) => substitute(String(t)),
-    toObject: () => ({ ...vars }),
-  };
+  const sv = ctx.sv;
+  const mk = (set: (n: string, v: unknown) => void) => ({
+    get: (n: string) => sv.getVar(n),
+    set,
+    unset: (n: string) => sv.unset(n),
+    has: (n: string) => String(n) in sv.merged(),
+    replaceIn: (t: string) => substitute(String(t), sv.merged()),
+    toObject: () => sv.merged(),
+  });
+  const scope = mk(sv.setVar);
   const r = ctx.response;
   const response = r && {
     code: r.status,
@@ -135,7 +174,7 @@ function makePm(ctx: {
   };
   return {
     environment: scope,
-    collectionVariables: scope,
+    collectionVariables: mk(sv.setCollectionVar),
     globals: scope,
     variables: scope,
     request: { ...ctx.request, url: { toString: () => ctx.request.url }, headers: { get: (n: string) => ctx.request.headers[n] } },
@@ -148,9 +187,9 @@ function makePm(ctx: {
 }
 
 /** API cũ của Postman: postman.setEnvironmentVariable / getEnvironmentVariable. */
-const makeLegacy = (setV: (n: string, v: unknown) => void, getV: (n: string) => string) => ({
-  setEnvironmentVariable: setV, getEnvironmentVariable: getV, setGlobalVariable: setV, getGlobalVariable: getV,
-  clearEnvironmentVariable: (n: string) => removeVar(String(n)),
+const makeLegacy = (sv: ScriptVars) => ({
+  setEnvironmentVariable: sv.setVar, getEnvironmentVariable: sv.getVar, setGlobalVariable: sv.setVar, getGlobalVariable: sv.getVar,
+  clearEnvironmentVariable: sv.unset, clearGlobalVariable: sv.unset,
 });
 
 /** Gộp kết quả pm.test vào thông báo. */
@@ -162,21 +201,22 @@ function testsSummary(tests: TestResult[]): string {
 
 /**
  * Chạy script TRƯỚC khi gửi (pre-request — giống Postman "Pre-request Script").
- * Có sẵn: `req` {method, url, body, headers} (đọc), `vars`, `setVar(tên,giá trị)`, `getVar(tên)`.
+ * Có sẵn: `req` {method, url, body, headers} (đọc), `vars`, `setVar(tên,giá trị)`, `getVar(tên)`, `setFolderVar(tên,giá trị)`.
+ * Biến đọc/ghi theo `scriptVars` (thấy biến thư mục khi có `scope`).
  * Thường dùng để tính timestamp/nonce/chữ ký rồi `setVar` để chèn qua {{tên}} vào URL/header/body.
  */
 export function runPreScript(
   src: string,
   req: { method: string; url: string; body: string; headers: Record<string, string> },
+  scope?: FolderScope,
 ): { ok: boolean; message: string } {
   let count = 0;
-  const setVarLocal = (n: string, val: unknown) => { setVar(String(n), val == null ? "" : String(val)); count++; };
-  const getVarLocal = (n: string) => vars[n] ?? "";
+  const sv = scriptVars(scope, () => count++);
   try {
     const tests: TestResult[] = [];
-    const pm = makePm({ setVar: setVarLocal, getVar: getVarLocal, request: req, tests });
-    const fn = new Function("req", "vars", "setVar", "getVar", "pm", "postman", `"use strict";\n${src}`);
-    fn({ ...req }, { ...vars }, setVarLocal, getVarLocal, pm, makeLegacy(setVarLocal, getVarLocal));
+    const pm = makePm({ sv, request: req, tests });
+    const fn = new Function("req", "vars", "setVar", "getVar", "setFolderVar", "pm", "postman", `"use strict";\n${src}`);
+    fn({ ...req }, sv.merged(), sv.setVar, sv.getVar, sv.setFolderVar, pm, makeLegacy(sv));
     return { ok: !tests.some((x) => !x.ok), message: (count ? t("http.preScriptDoneVars", { count }) : t("http.preScriptDone")) + testsSummary(tests) };
   } catch (e) {
     return { ok: false, message: t("http.preScriptError", { msg: e instanceof Error ? e.message : String(e) }) };
@@ -191,6 +231,7 @@ export function runPreScript(
 export function runScript(
   src: string,
   resp: { status: number; headers: [string, string][]; body: string },
+  scope?: FolderScope,
 ): { ok: boolean; message: string } {
   let json: unknown = null;
   try {
@@ -202,21 +243,19 @@ export function runScript(
   for (const [k, val] of resp.headers) headersObj[k.toLowerCase()] = val;
 
   let count = 0;
-  const setVarLocal = (n: string, val: unknown) => { setVar(String(n), val == null ? "" : String(val)); count++; };
-  const getVarLocal = (n: string) => vars[n] ?? "";
+  const sv = scriptVars(scope, () => count++);
 
   try {
     // Script của chính người dùng, chạy local — chấp nhận new Function cho công cụ dev.
     const tests: TestResult[] = [];
     const pm = makePm({
-      setVar: setVarLocal,
-      getVar: getVarLocal,
+      sv,
       request: { method: "", url: "", headers: {}, body: "" },
       response: { status: resp.status, headers: headersObj, body: resp.body, json },
       tests,
     });
-    const fn = new Function("resp", "json", "vars", "setVar", "getVar", "pm", "postman", "responseBody", `"use strict";\n${src}`);
-    fn({ status: resp.status, headers: headersObj, body: resp.body }, json, { ...vars }, setVarLocal, getVarLocal, pm, makeLegacy(setVarLocal, getVarLocal), resp.body);
+    const fn = new Function("resp", "json", "vars", "setVar", "getVar", "setFolderVar", "pm", "postman", "responseBody", `"use strict";\n${src}`);
+    fn({ status: resp.status, headers: headersObj, body: resp.body }, json, sv.merged(), sv.setVar, sv.getVar, sv.setFolderVar, pm, makeLegacy(sv), resp.body);
     return { ok: !tests.some((x) => !x.ok), message: (count ? t("http.scriptDoneVars", { count }) : t("http.scriptDone")) + testsSummary(tests) };
   } catch (e) {
     return { ok: false, message: t("http.scriptError", { msg: e instanceof Error ? e.message : String(e) }) };
