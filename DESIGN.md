@@ -1,5 +1,5 @@
 ---
-name: DevStation
+name: Dev Kit
 description: Workbench mở cả ngày của developer trên Windows — Git, HTTP, SSH, Database, Redis, Registry, PDF, Editor, Video Translate trong các cửa sổ riêng, kiểu IDE.
 colors:
   canvas: "#0d1117"
@@ -125,13 +125,13 @@ components:
     padding: "4px 10px"
 ---
 
-# Design System: DevStation
+# Design System: Dev Kit
 
 ## Overview
 
 **Creative North Star: "The Night Workbench"**
 
-DevStation là cái bàn làm việc mở từ sáng tới tối, bên cạnh editor: nền tối, dày đặc, mọi dụng cụ nằm đúng chỗ quen thuộc. Hình hài lấy từ GitHub Desktop (bảng màu Primer dark) và bố cục IDE (VS Code, Termius, Navicat): sidebar + thanh tab + vùng làm việc, các khung ghép sát nhau và sát mép cửa sổ. Không có gì để "ngắm"; giao diện lùi lại để dữ liệu (diff, lưới kết quả, terminal, cây key) đứng trước.
+Dev Kit là cái bàn làm việc mở từ sáng tới tối, bên cạnh editor: nền tối, dày đặc, mọi dụng cụ nằm đúng chỗ quen thuộc. Hình hài lấy từ GitHub Desktop (bảng màu Primer dark) và bố cục IDE (VS Code, Termius, Navicat): sidebar + thanh tab + vùng làm việc, các khung ghép sát nhau và sát mép cửa sổ. Không có gì để "ngắm"; giao diện lùi lại để dữ liệu (diff, lưới kết quả, terminal, cây key) đứng trước.
 
 Màu là tín hiệu, không phải trang trí. Một màu xanh dương duy nhất cho hành động chính; đỏ dành cho lỗi và môi trường PROD (an toàn, không phải thẩm mỹ); xanh lá / vàng chỉ khi phản ánh trạng thái thật. Mỗi app có icon lucide + một màu riêng — chỉ dùng ở icon app (launcher, màn hình chính, status bar), không loang vào giao diện bên trong.
 

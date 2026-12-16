@@ -7,6 +7,9 @@
 //! - **Menu chuột phải**: mở DevStation · mở app (cửa sổ đang ẩn nhận `ds-tray-launch` → `launchApp`) · tunnel nền
 //!   (bật/tắt từng cái, dừng tất cả — `tunsup.rs`) · đóng = thu xuống khay · khởi động cùng Windows (chạy ẩn `--tray`) · thoát.
 //! - Ngôn ngữ menu theo app (`tray_set_lang`, cửa sổ gọi khi mở / đổi EN-VI).
+//! - **Ctrl+G khi đang nằm dưới khay** = hiện lại + mở danh sách app (`hotkey_*`): phím tắt TOÀN HỆ THỐNG chỉ được
+//!   đăng ký khi không còn cửa sổ main/app-* nào hiện (thu xuống khay, mở `--tray`), gỡ ngay khi một cửa sổ được hiện /
+//!   focus → lúc Dev Kit đang mở, Ctrl+G của app khác (trình duyệt, IDE…) không bị chiếm. Cửa sổ nhận `ds-tray-home`.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -42,11 +45,65 @@ pub struct TrayState {
     close_to_tray: AtomicBool,
     /// Chỉ dựng lại menu khi nội dung đổi (trạng thái tunnel đổi liên tục khi đích lỗi).
     last_sig: Mutex<String>,
+    /// Ctrl+G toàn hệ thống đang được đăng ký (chỉ khi mọi cửa sổ đã ẩn xuống khay).
+    hotkey_on: AtomicBool,
 }
 
 impl Default for TrayState {
     fn default() -> Self {
-        Self { vi: AtomicBool::new(false), close_to_tray: AtomicBool::new(read_close_to_tray()), last_sig: Mutex::new(String::new()) }
+        Self {
+            vi: AtomicBool::new(false),
+            close_to_tray: AtomicBool::new(read_close_to_tray()),
+            last_sig: Mutex::new(String::new()),
+            hotkey_on: AtomicBool::new(false),
+        }
+    }
+}
+
+/// Ctrl+G (Cmd+G trên macOS) — cùng phím mở launcher trong app.
+fn hotkey() -> tauri_plugin_global_shortcut::Shortcut {
+    use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
+    #[cfg(target_os = "macos")]
+    let m = Modifiers::SUPER;
+    #[cfg(not(target_os = "macos"))]
+    let m = Modifiers::CONTROL;
+    Shortcut::new(Some(m), Code::KeyG)
+}
+
+/// Plugin phím tắt toàn hệ thống: bấm Ctrl+G khi app nằm dưới khay → hiện lại + mở danh sách app.
+pub fn hotkey_plugin() -> tauri::plugin::TauriPlugin<Wry> {
+    use tauri_plugin_global_shortcut::ShortcutState;
+    tauri_plugin_global_shortcut::Builder::new()
+        .with_handler(|app, sc, ev| {
+            if ev.state() == ShortcutState::Pressed && *sc == hotkey() {
+                hotkey_off(app);
+                if let Some(w) = show_any(app) {
+                    // Cửa sổ đang chứa app → mở launcher (overlay); đang ở màn hình chính → đã là danh sách app.
+                    let _ = app.emit_to(w.label(), "ds-tray-home", ());
+                }
+            }
+        })
+        .build()
+}
+
+/// Đăng ký Ctrl+G toàn hệ thống — gọi khi cửa sổ cuối vừa ẩn xuống khay. Phím đã bị app khác giữ → bỏ qua.
+pub fn hotkey_on(app: &AppHandle) {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    let st = app.state::<TrayState>();
+    if st.hotkey_on.load(Ordering::Relaxed) || app_windows(app).iter().any(|w| w.is_visible().unwrap_or(false)) {
+        return;
+    }
+    match app.global_shortcut().register(hotkey()) {
+        Ok(()) => st.hotkey_on.store(true, Ordering::Relaxed),
+        Err(e) => eprintln!("tray: không đăng ký được Ctrl+G toàn hệ thống: {e}"),
+    }
+}
+
+/// Gỡ Ctrl+G toàn hệ thống — có cửa sổ hiện lại thì Ctrl+G trả về cho app đang dùng.
+pub fn hotkey_off(app: &AppHandle) {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    if app.state::<TrayState>().hotkey_on.swap(false, Ordering::Relaxed) {
+        let _ = app.global_shortcut().unregister(hotkey());
     }
 }
 
@@ -241,6 +298,7 @@ pub fn show_any(app: &AppHandle) -> Option<WebviewWindow> {
     let _ = w.unminimize();
     let _ = w.show();
     let _ = w.set_focus();
+    hotkey_off(app);
     Some(w)
 }
 
@@ -311,6 +369,7 @@ pub fn tray_close_request(app: AppHandle, window: tauri::Window) -> bool {
         return false;
     }
     let _ = window.hide();
+    hotkey_on(&app);
     true
 }
 

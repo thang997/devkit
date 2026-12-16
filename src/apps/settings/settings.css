@@ -40,5 +40,5 @@
 
 /* MCP server */
 .set-mcp-port { width: 90px; }
-.set-mcp-token { padding: 3px 8px; background: var(--bg-1); border: 1px solid var(--line); border-radius: 3px; font-size: 12px; }
+.set-mcp-token { display: inline-block; flex: none; box-sizing: content-box; width: 48ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 3px 8px; background: var(--bg-1); border: 1px solid var(--line); border-radius: 3px; font-size: 12px; }
 .set-mcp-code { margin: 0; padding: 8px 10px; background: var(--bg-1); border: 1px solid var(--line); font-size: 12px; white-space: pre-wrap; word-break: break-all; }

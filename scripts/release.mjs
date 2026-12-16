@@ -16,7 +16,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFi
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
-const REPO = "thang997/devstation";
+const REPO = "thang997/devkit";
 const root = resolve(import.meta.dirname, "..");
 const conf = JSON.parse(readFileSync(join(root, "src-tauri/tauri.conf.json"), "utf8"));
 const version = conf.version;

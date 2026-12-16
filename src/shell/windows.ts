@@ -197,5 +197,11 @@ export function unregisterOnClose() {
     });
     // Menu khay "Mở app" → Rust hiện cửa sổ này rồi báo; cửa sổ tự quyết (chứa luôn / đưa cửa sổ của app lên / mở mới).
     void me.listen<AppId>("ds-tray-launch", (ev) => void launchApp(ev.payload));
+    // Ctrl+G toàn hệ thống khi app nằm dưới khay (tray.rs) → Rust hiện cửa sổ này; đang trong app thì mở danh sách app
+    // (như Ctrl+G), đang ở màn hình chính thì đó đã là danh sách app.
+    void me.listen("ds-tray-home", () => {
+      const s = useWorkbench.getState();
+      if (s.activeApp) s.setLauncher(true);
+    });
   }).catch(() => {});
 }

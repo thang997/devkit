@@ -160,6 +160,8 @@ input::placeholder, textarea::placeholder { color: #7d8590; } /* 5:1 trên --bg-
 .side-group { padding: 4px 10px; color: var(--muted); }
 .side-item { display: flex; align-items: center; gap: 6px; padding: 4px 10px; cursor: pointer; border-radius: 0; }
 .side-item.indent { padding-left: 22px; }
+/* Danh sách điều hướng ngắn (Tools, Settings): hàng thưa hơn danh sách dữ liệu dày (DB, SSH host…) */
+.side-list.nav .side-item { padding: 7px 12px; gap: 8px; }
 .side-item:hover { background: var(--bg-3); }
 /* Click 1 lần = chọn hàng (double-click mới mở) — hiện đang chọn host/kết nối nào. */
 .side-item.sel { background: var(--sel); }

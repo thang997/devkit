@@ -1,6 +1,6 @@
 [package]
 name = "devstation"
-version = "0.9.1"
+version = "0.9.2"
 edition = "2021"
 license = "LicenseRef-Proprietary"
 publish = false
@@ -61,6 +61,8 @@ spki = "0.7"
 lopdf = "0.39"
 # Mở file .pdf từ Explorer khi app đang chạy → chuyển sang tiến trình đang chạy thay vì mở bản thứ hai (MIT/Apache).
 tauri-plugin-single-instance = "2"
+# Ctrl+G toàn hệ thống khi app đang nằm dưới khay → hiện lại danh sách app (tray.rs). MIT/Apache.
+tauri-plugin-global-shortcut = "2"
 mp4 = "0.14"
 # MCP server: token ngẫu nhiên (mcp.rs). MIT/Apache.
 getrandom = "0.2"

@@ -109,7 +109,7 @@ function Sidebar() {
   const tr = useT();
   const activeTabId = useWorkbench((s) => s.apps.tools.activeTabId);
   return (
-    <div className="side-list" role="listbox" onKeyDown={(e) => listNav(e, { row: ".side-item", select: true })}>
+    <div className="side-list nav" role="listbox" onKeyDown={(e) => listNav(e, { row: ".side-item", select: true })}>
       <div className="side-head"><span>{tr("tools.tools")}</span></div>
       {(Object.keys(TOOLS) as ToolId[]).map((id) => {
         const Icon = TOOLS[id].icon;

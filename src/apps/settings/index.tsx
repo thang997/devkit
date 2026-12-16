@@ -11,6 +11,7 @@ import { listNav, rowKey } from "../../shell/listNav";
 import { launchApp } from "../../shell/windows";
 import { exportConfig, importConfig } from "../../shell/configTransfer";
 import { copyText } from "../../shell/clipboard";
+import { Swap } from "../../shell/Swap";
 import { setTheme, useTheme } from "../../store/theme";
 import { setLang, t, useLang, useT, type TKey } from "../../store/lang";
 import { useWorkbench } from "../../store/workbench";
@@ -60,7 +61,7 @@ function SettingsView() {
   return (
     <div className="set-app">
       <nav className="sidebar set-nav">
-        <div className="side-list" role="listbox" aria-label={tr("settings.title")} onKeyDown={(e) => listNav(e, { row: ".side-item", select: true })}>
+        <div className="side-list nav" role="listbox" aria-label={tr("settings.title")} onKeyDown={(e) => listNav(e, { row: ".side-item", select: true })}>
           <div className="side-head"><span>{tr("settings.title").toUpperCase()}</span></div>
           {SECTIONS.map((s) => (
             <div key={s.id} className={`side-item${s.id === sec ? " sel" : ""}`} tabIndex={0} role="option" aria-selected={s.id === sec}
@@ -114,7 +115,8 @@ function McpSection() {
   if (!st) return err ? <div className="error-box">{err}</div> : null;
   const cmd = `claude mcp add --transport http --scope user devstation ${st.url} --header "Authorization: Bearer ${st.token}"`;
   const json = JSON.stringify({ mcpServers: { devstation: { type: "http", url: st.url, headers: { Authorization: `Bearer ${st.token}` } } } }, null, 2);
-  const masked = show ? st.token : "•".repeat(24);
+  // Che bằng đúng số ký tự của token (font mono) → ẩn/hiện không đổi bề rộng ô token và khối lệnh bên dưới
+  const masked = show ? st.token : "•".repeat(st.token.length);
   return (
     <>
       <div className="webtr-msg">{tr("settings.mcpHint")}</div>
@@ -140,8 +142,8 @@ function McpSection() {
       <div className="field">
         <span className="field-cap">{tr("settings.mcpToken")}</span>
         <div className="toolbar">
-          <code className="set-mcp-token">{masked}</code>
-          <button onClick={() => setShow((v) => !v)}>{show ? <EyeOff /> : <Eye />}{show ? tr("settings.mcpHide") : tr("settings.mcpShow")}</button>
+          <code className="set-mcp-token mono">{masked}</code>
+          <button onClick={() => setShow((v) => !v)}>{show ? <EyeOff /> : <Eye />}<Swap on={show} a={tr("settings.mcpHide")} b={tr("settings.mcpShow")} /></button>
           <button onClick={() => void copyText(st.token)}><Copy />Copy</button>
           <button disabled={busy} onClick={() => void confirmDialog({ message: tr("settings.mcpRegenAsk") }).then((ok) => { if (ok) void apply(st.enabled, true); })}><RefreshCw />{tr("settings.mcpRegen")}</button>
         </div>

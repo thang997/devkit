@@ -8,7 +8,7 @@ web
 
 ## Users
 
-Chủ yếu là chính tác giả: một developer / DevOps làm việc trên Windows, mở DevStation cả ngày bên cạnh editor. Quen thuật ngữ kỹ thuật (git, SSH tunnel, SQL, Redis, Docker registry), làm việc với nhiều server và môi trường (DEV / STAGING / PROD) cùng lúc, ưu tiên tốc độ và mật độ thông tin hơn là hướng dẫn.
+Chủ yếu là chính tác giả: một developer / DevOps làm việc trên Windows, mở Dev Kit cả ngày bên cạnh editor. Quen thuật ngữ kỹ thuật (git, SSH tunnel, SQL, Redis, Docker registry), làm việc với nhiều server và môi trường (DEV / STAGING / PROD) cùng lúc, ưu tiên tốc độ và mật độ thông tin hơn là hướng dẫn.
 
 ## Product Purpose
 
@@ -35,7 +35,7 @@ Một bộ công cụ do một người tự xây cho chính quy trình của m�
 
 ## Brand Commitments
 
-- Tên: DevStation. Icon app vẽ bằng code (scripts/make-icons.mjs); mỗi app có icon lucide + màu riêng.
+- Tên: Dev Kit (tên nội bộ DevStation — xem CLAUDE.md). Icon app vẽ bằng code (scripts/make-icons.mjs); mỗi app có icon lucide + màu riêng.
 - Người dùng đã từ chối rõ: trang trí, gradient, thẻ (card) kiểu landing page; giao diện trông như template SaaS; bất cứ thứ gì làm chậm thao tác (thêm bước, animation dài, chữ quá to).
 
 ## Evidence on Hand
