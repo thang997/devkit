@@ -141,6 +141,8 @@ function scriptVars(scope: FolderScope | undefined, onSet: () => void) {
     /** Ghi vào thư mục gần nhất chứa request (request chưa lưu vào thư mục → biến chung). */
     setFolderVar: (n: unknown, v: unknown) => write(n, v, "nearest"),
     setCollectionVar: (n: unknown, v: unknown) => write(n, v, "root"),
+    /** Luôn ghi vào biến chung 🔑 (bỏ qua biến thư mục). */
+    setGlobalVar: (n: unknown, v: unknown) => { onSet(); setVar(String(n), str(v)); },
     unset,
   };
 }
@@ -192,6 +194,20 @@ const makeLegacy = (sv: ScriptVars) => ({
   clearEnvironmentVariable: sv.unset, clearGlobalVariable: sv.unset,
 });
 
+/**
+ * Kiểm cú pháp script lúc gõ (chỉ dịch, KHÔNG chạy): trả thông báo lỗi hoặc null.
+ * Dịch như lúc chạy thật (`new Function` + "use strict"), nên lỗi gì ở đây thì lúc gửi cũng lỗi y vậy.
+ */
+export function scriptSyntaxError(src: string): string | null {
+  if (!src.trim()) return null;
+  try {
+    new Function(`"use strict";\n${src}`);
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
 /** Gộp kết quả pm.test vào thông báo. */
 function testsSummary(tests: TestResult[]): string {
   if (!tests.length) return "";
@@ -215,8 +231,8 @@ export function runPreScript(
   try {
     const tests: TestResult[] = [];
     const pm = makePm({ sv, request: req, tests });
-    const fn = new Function("req", "vars", "setVar", "getVar", "setFolderVar", "pm", "postman", `"use strict";\n${src}`);
-    fn({ ...req }, sv.merged(), sv.setVar, sv.getVar, sv.setFolderVar, pm, makeLegacy(sv));
+    const fn = new Function("req", "vars", "setVar", "getVar", "setFolderVar", "setGlobalVar", "pm", "postman", `"use strict";\n${src}`);
+    fn({ ...req }, sv.merged(), sv.setVar, sv.getVar, sv.setFolderVar, sv.setGlobalVar, pm, makeLegacy(sv));
     return { ok: !tests.some((x) => !x.ok), message: (count ? t("http.preScriptDoneVars", { count }) : t("http.preScriptDone")) + testsSummary(tests) };
   } catch (e) {
     return { ok: false, message: t("http.preScriptError", { msg: e instanceof Error ? e.message : String(e) }) };
@@ -254,8 +270,8 @@ export function runScript(
       response: { status: resp.status, headers: headersObj, body: resp.body, json },
       tests,
     });
-    const fn = new Function("resp", "json", "vars", "setVar", "getVar", "setFolderVar", "pm", "postman", "responseBody", `"use strict";\n${src}`);
-    fn({ status: resp.status, headers: headersObj, body: resp.body }, json, sv.merged(), sv.setVar, sv.getVar, sv.setFolderVar, pm, makeLegacy(sv), resp.body);
+    const fn = new Function("resp", "json", "vars", "setVar", "getVar", "setFolderVar", "setGlobalVar", "pm", "postman", "responseBody", `"use strict";\n${src}`);
+    fn({ status: resp.status, headers: headersObj, body: resp.body }, json, sv.merged(), sv.setVar, sv.getVar, sv.setFolderVar, sv.setGlobalVar, pm, makeLegacy(sv), resp.body);
     return { ok: !tests.some((x) => !x.ok), message: (count ? t("http.scriptDoneVars", { count }) : t("http.scriptDone")) + testsSummary(tests) };
   } catch (e) {
     return { ok: false, message: t("http.scriptError", { msg: e instanceof Error ? e.message : String(e) }) };

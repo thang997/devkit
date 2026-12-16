@@ -1,5 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useT } from "../../store/lang";
 
 /** Giá trị + nguồn của một biến (thư mục nào / biến chung / tự sinh). null = chưa khai báo. */
 export interface VarInfo { value: string; source: string }
@@ -33,6 +34,7 @@ export function VarField(p: {
   onKeyDown?: (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
   onPaste?: (e: ClipboardEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
 }) {
+  const tr = useT();
   const lookup = useContext(VarsCtx);
   const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const back = useRef<HTMLDivElement>(null);
@@ -63,8 +65,10 @@ export function VarField(p: {
     let last = 0;
     for (const m of p.value.matchAll(VAR_RE)) {
       parts.push(p.value.slice(last, m.index));
-      const ok = lookup(m[1]) !== null;
-      parts.push(<span key={m.index} className={`varf-var ${ok ? "ok" : "bad"}`} data-name={m[1]}>{m[0]}</span>);
+      const info = lookup(m[1]);
+      // Đã khai báo nhưng rỗng (vd. script/Vars chưa lấy được giá trị) → màu vàng, tooltip ghi rõ "trống".
+      const cls = info === null ? "bad" : info.value === "" ? "ok empty" : "ok";
+      parts.push(<span key={m.index} className={`varf-var ${cls}`} data-name={m[1]}>{m[0]}</span>);
       last = m.index + m[0].length;
     }
     parts.push(p.value.slice(last));
@@ -108,7 +112,7 @@ export function VarField(p: {
       {tip && createPortal(
         <div className="varf-tip" style={{ left: Math.max(8, Math.min(tip.x, window.innerWidth - 428)), top: tip.y }} role="tooltip">
           <div className="varf-tip-head"><span className="mono">{tip.name}</span><span className="varf-tip-src">{tip.info.source}</span></div>
-          <div className="mono varf-tip-val">{tip.info.value === "" ? " " : tip.info.value}</div>
+          {tip.info.value === "" ? <div className="varf-tip-empty">{tr("http.varEmpty")}</div> : <div className="mono varf-tip-val">{tip.info.value}</div>}
         </div>,
         document.body,
       )}

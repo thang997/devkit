@@ -82,6 +82,10 @@
 
 .varf-var.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); border-radius: 2px; }
 
+.varf-var.ok.empty { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+
+.varf-tip-empty { color: var(--warn); }
+
 .varf-var.bad { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); border-radius: 2px; }
 
 .varf-tip {

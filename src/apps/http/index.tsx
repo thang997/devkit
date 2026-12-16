@@ -22,7 +22,7 @@ import { looksLikeCurl, parseCurl, parseCurlFile, type ParsedCurl } from "./curl
 import { asRules, newRule, runRules, type ExtractRule } from "./extract";
 import { looksLikePostman, parsePostman, type PmNode } from "./postman";
 import { VarField, VarsCtx, type VarLookup } from "./VarField";
-import { DYNAMIC_VARS, getVars, removeVar, runPreScript, runScript, setVar, substitute, useVars, type FolderScope } from "./vars";
+import { DYNAMIC_VARS, scriptSyntaxError, getVars, removeVar, runPreScript, runScript, setVar, substitute, useVars, type FolderScope } from "./vars";
 import { folderEnv, folderChain, folderVarsFor, setFolderVar,
   addFolder, addRequest, ensureFolder, flattenFolders, isUnderProd, moveNode, removeNode, renameNode, setFolderEnv, toggleFolder, updateRequest, useTree,
   type FolderNode, type ReqNode, type SavedReq, type TreeNode,
@@ -70,7 +70,11 @@ setQuitGuard("http", async () => {
 
 /** Mở một request đã lưu trong collection thành tab làm việc (mang theo đủ headers/body + id đã lưu). */
 function openSavedRequest(id: string, name: string, r: SavedReq) {
-  useWorkbench.getState().openTab({
+  // Request này đã mở ở một tab → chuyển sang tab đó (giữ nguyên chỗ đang sửa dở), không mở thêm tab trùng.
+  const wb = useWorkbench.getState();
+  const open = wb.apps.http?.tabs.find((t) => t.payload.savedId === id);
+  if (open) return wb.focusTab(open.id);
+  wb.openTab({
     id: `http:saved-${tabUid()}`,
     appId: "http",
     title: name,
@@ -782,6 +786,15 @@ function folderScope(savedId: string | null): FolderScope | undefined {
   };
 }
 
+/** Dòng báo lỗi cú pháp ngay dưới ô script (kiểm lúc gõ, trễ một nhịp để không giật khi gõ nhanh). */
+function SyntaxNote({ src }: { src: string }) {
+  const tr = useT();
+  const d = useDeferredValue(src);
+  const err = useMemo(() => scriptSyntaxError(d), [d]);
+  if (!err) return null;
+  return <div className="script-msg danger-text syntax-note"><TriangleAlert /> {tr("http.syntaxError", { msg: err })}</div>;
+}
+
 /** Chạy bảng Vars trên response và ghi biến. Phạm vi "thư mục" = thư mục gần nhất chứa request; chưa lưu vào thư mục → biến chung. */
 function applyExtract(rules: ExtractRule[], resp: HttpResp, savedId: string | null): { ok: boolean; message: string } {
   const { got, missing } = runRules(rules, resp);
@@ -1095,7 +1108,8 @@ function TabView({ tab }: { tab: Tab }) {
     const name = saveName.trim() || `${req.method} ${req.url}`;
     const id = addRequest(saveFolder || null, name, asSaved());
     setSavedId(id);
-    useWorkbench.getState().updateTab(tab.id, { title: name });
+    // Ghi savedId vào payload để mở lại request này từ cây thì chuyển về đúng tab (openSavedRequest).
+    useWorkbench.getState().updateTab(tab.id, { title: name, payload: { ...tab.payload, savedId: id } });
     setBaseline(reqSnapshot(req));
     setSaveInit(null);
     flashSaved();
@@ -1238,10 +1252,12 @@ function TabView({ tab }: { tab: Tab }) {
                 </div>
                 <textarea
                   className="req-raw mono script-pre"
+                  spellCheck={false}
                   value={req.preScript}
                   placeholder={tr("http.eGTimestampSignatureSetvarTs")}
                   onChange={(e) => patch({ preScript: e.target.value })}
                 />
+                <SyntaxNote src={req.preScript} />
               </div>
               <div className="script-section">
                 <div className="script-title">{tr("http.afterResponse")}</div>
@@ -1251,10 +1267,12 @@ function TabView({ tab }: { tab: Tab }) {
                 </div>
                 <textarea
                   className="req-raw mono script-post"
+                  spellCheck={false}
                   value={req.script}
                   placeholder={tr("http.saveTokenFromResponseIntoSetvar")}
                   onChange={(e) => patch({ script: e.target.value })}
                 />
+                <SyntaxNote src={req.script} />
               </div>
               {scriptMsg && <div className={`script-msg ${scriptMsg.ok ? "" : "danger-text"}`}>{scriptMsg.ok ? <Check /> : <TriangleAlert />} {scriptMsg.message}</div>}
             </div>

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { getVars, removeVar, runPreScript, runScript, setVar, type FolderScope } from "./vars";
+import { getVars, removeVar, runPreScript, runScript, scriptSyntaxError, setVar, type FolderScope } from "./vars";
 
 /** Giả lập hai thư mục lồng nhau: root (collection) → leaf (thư mục chứa request). */
 function fakeScope() {
@@ -50,8 +50,27 @@ describe("script thấy biến thư mục", () => {
     expect(getVars().e).toBe("https://root");
   });
 
+  it("setGlobalVar luôn ghi biến chung, kể cả khi thư mục có biến cùng tên", () => {
+    const { root, scope } = fakeScope();
+    runScript(`setGlobalVar("baseUrl", "https://g");`, resp, scope);
+    expect(getVars().baseUrl).toBe("https://g");
+    expect(root.baseUrl).toBe("https://root");
+  });
+
   it("không có thư mục → như cũ, dùng biến chung", () => {
     runScript(`setFolderVar("x", "1"); pm.collectionVariables.set("y", "2");`, resp);
     expect(getVars()).toMatchObject({ x: "1", y: "2" });
+  });
+});
+
+describe("kiểm cú pháp script lúc gõ", () => {
+  it("đúng cú pháp / trống → null, không chạy script", () => {
+    expect(scriptSyntaxError("")).toBeNull();
+    expect(scriptSyntaxError(`setFolderVar("token", json.accessToken)`)).toBeNull();
+    expect(scriptSyntaxError(`throw new Error("x")`)).toBeNull();
+  });
+  it("sai cú pháp → thông báo", () => {
+    expect(scriptSyntaxError(`setVar("token", json.accessToken`)).toBeTruthy();
+    expect(scriptSyntaxError(`let let = 1`)).toBeTruthy();
   });
 });
