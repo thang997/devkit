@@ -102,7 +102,9 @@ export function TabbedLayout({
               onAuxClick={(e) => { if (e.button === 1) void requestCloseTabs([t.id]); }}
               onContextMenu={(e) => { e.preventDefault(); setTabMenu({ x: e.clientX, y: e.clientY, tab: t }); }}
             >
-              <span className="ellipsis">{t.title}</span>
+              {t.badge && <span className={`tab-badge ${t.badge.className ?? ""}`}>{t.badge.text}</span>}
+              <span className="ellipsis" title={t.label ? t.title : undefined}>{t.label ?? t.title}</span>
+              {t.dirty && <span className="tab-dirty" aria-hidden />}
               <button className="x" tabIndex={-1} title={tr("shell.closeTab")} aria-label={tr("shell.closeTab")} onClick={(e) => { e.stopPropagation(); void requestCloseTabs([t.id]); }}><X /></button>
             </div>
           ))}

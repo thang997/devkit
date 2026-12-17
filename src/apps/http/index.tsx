@@ -1,11 +1,13 @@
 import { Swap } from "../../shell/Swap";
 import { Welcome } from "../../shell/Welcome";
-import { ENVS, EnvTag } from "../../shell/env";
+import { ENVS, EnvPicker, EnvTag } from "../../shell/env";
+import { JsonTree } from "../../shell/JsonTree";
+import { createPortal } from "react-dom";
 import "./http.css";
 import { copyText } from "../../shell/clipboard";
-import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Braces, Check, ChevronDown, Square, Timer, ChevronRight, Copy, CornerRightDown, Download, FileInput, Folder, FolderInput, FolderOpen, FolderPlus, KeyRound, Minimize2, PackageOpen, Pencil, Plus, Save, Send, ShieldAlert, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronDown, Square, Timer, ChevronRight, Copy, CopyPlus, CornerRightDown, Download, Ellipsis, FileInput, Folder, FolderInput, FolderOpen, FolderPlus, KeyRound, Layers, Link, Minimize2, PackageOpen, Pencil, Plus, Save, Search, Send, Settings2, ShieldAlert, ShieldOff, Sparkles, SquareTerminal, Trash2, TriangleAlert, X, Zap } from "lucide-react";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import type { AppModule, Tab } from "../types";
 import { setCloseGuard, setQuitGuard, useWorkbench } from "../../store/workbench";
 import { saveChangesDialog } from "../../shell/confirm";
@@ -17,9 +19,13 @@ import { confirmDialog } from "../../shell/confirm";
 import { listNav, rowKey } from "../../shell/listNav";
 import { Picker } from "../../shell/Picker";
 import { Loading } from "../../shell/Loading";
-import { sendHttp, cancelHttp, httpErrText, readFile, readDir, errText, NO_AUTH, type Auth, type Header, type HttpResp } from "./api";
+import { sendHttp, cancelHttp, httpErrText, readFile, readDir, saveTextFile, errText, NO_AUTH, type Auth, type Header, type HttpResp } from "./api";
 import { looksLikeCurl, parseCurl, parseCurlFile, type ParsedCurl } from "./curl";
-import { asRules, newRule, runRules, type ExtractRule } from "./extract";
+import { asRules, newRule, runRules, suggestVarName, type ExtractRule } from "./extract";
+import { activeEnv, activeEnvVars, addEnv, lookupLayers, removeEnv, setActiveEnv, setActiveEnvVar, setEnvVar, updateEnv, useEnvs, type VarLayer } from "./envs";
+import { CodeField, type CodeFieldApi } from "./CodeField";
+import { jsonIssue, scriptIssue } from "./codeLint";
+import { shortPath } from "./label";
 import { looksLikePostman, parsePostman, type PmNode } from "./postman";
 import { VarField, VarsCtx, type VarLookup } from "./VarField";
 import { VarHelpButton } from "./VarHelp";
@@ -216,6 +222,11 @@ function buildUrl(base: string, params: { k: string; v: string; on?: boolean }[]
   return q ? `${base}?${q}` : base;
 }
 
+/** Biến áp cho request `savedId`: biến chung 🔑 ‹ environment đang chọn ‹ thư mục gốc ‹ … ‹ thư mục gần nhất. */
+function effectiveVars(savedId: string | null): Record<string, string> {
+  return { ...getVars(), ...activeEnvVars(), ...folderVarsFor(savedId) };
+}
+
 /* ── Copy as curl ── */
 
 const sq = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
@@ -223,7 +234,7 @@ const sq = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
 function toCurl(r: ReqState, savedId: string | null): string {
   const parts = [`curl -X ${r.method}`, sq(r.url)];
   for (const h of r.headers) if (h.on && h.name.trim()) parts.push(`-H ${sq(`${h.name}: ${h.value}`)}`);
-  const ah = authHeader(r.auth, { ...getVars(), ...folderVarsFor(savedId) });
+  const ah = authHeader(r.auth, effectiveVars(savedId));
   if (ah) parts.push(`-H ${sq(`${ah.name}: ${ah.value}`)}`);
   if (r.body && !BODYLESS.has(r.method)) parts.push(`--data ${sq(r.body)}`);
   if (r.insecure) parts.push("-k");
@@ -727,6 +738,7 @@ function FolderVarsModal({ folderId, onClose }: { folderId: string; onClose: () 
   const tr = useT();
   useTree(); // vẽ lại khi cây đổi
   const global = useVars();
+  const env = activeEnv(useEnvs());
   const [k, setK] = useState("");
   const [v, setV] = useState("");
   const chain = folderChain(folderId);
@@ -737,6 +749,7 @@ function FolderVarsModal({ folderId, onClose }: { folderId: string; onClose: () 
   // Kế thừa: biến chung rồi thư mục cha (gần hơn đè), bỏ biến thư mục này đã đè.
   const inherited = new Map<string, { val: string; from: string }>();
   for (const [n, val] of Object.entries(global)) inherited.set(n, { val, from: tr("http.globalVars") });
+  if (env) for (const [n, val] of Object.entries(env.vars)) inherited.set(n, { val, from: tr("http.varFromEnv", { name: env.name || tr("http.unnamedEnv") }) });
   for (const f of chain!.slice(0, -1)) for (const [n, val] of Object.entries(f.vars ?? {})) inherited.set(n, { val, from: f.name });
   for (const n of Object.keys(own)) inherited.delete(n);
   const add = () => { if (k.trim()) { setFolderVar(folder.id, k.trim(), v); setK(""); setV(""); } };
@@ -790,41 +803,34 @@ function folderScope(savedId: string | null): FolderScope | undefined {
   };
 }
 
-/** Dòng báo lỗi cú pháp ngay dưới ô script (kiểm lúc gõ, trễ một nhịp để không giật khi gõ nhanh). */
-function SyntaxNote({ src }: { src: string }) {
-  const tr = useT();
-  const d = useDeferredValue(src);
-  const ready = useScriptEngineReady(); // lần đầu máy script chưa nạp → scriptSyntaxError nạp ngầm, xong thì kiểm lại
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const err = useMemo(() => scriptSyntaxError(d), [d, ready]);
-  if (!err) return null;
-  return <div className="script-msg danger-text syntax-note"><TriangleAlert /> {tr("http.syntaxError", { msg: err })}</div>;
-}
-
 /** Chạy bảng Vars trên response và ghi biến. Phạm vi "thư mục" = thư mục gần nhất chứa request; chưa lưu vào thư mục → biến chung. */
 function applyExtract(rules: ExtractRule[], resp: HttpResp, savedId: string | null): { ok: boolean; message: string } {
   const { got, missing } = runRules(rules, resp);
   const chain = savedId ? folderChain(savedId) : null;
   const folder = chain?.length ? chain[chain.length - 1] : null;
   let fellBack = false;
+  let noEnv = false;
   for (const { rule, value } of got) {
     const name = rule.name.trim();
     if (rule.scope === "folder" && folder) setFolderVar(folder.id, name, value);
-    else { if (rule.scope === "folder") fellBack = true; setVar(name, value); }
+    else if (rule.scope === "env" && setActiveEnvVar(name, value)) { /* environment đang chọn */ }
+    else { if (rule.scope === "folder") fellBack = true; if (rule.scope === "env") noEnv = true; setVar(name, value); }
   }
   const parts: string[] = [];
   if (got.length) parts.push(t("http.varsSaved", { names: got.map((g) => g.rule.name.trim()).join(", ") }));
   if (missing.length) parts.push(t("http.varsMissing", { names: missing.join(", ") }));
   if (fellBack) parts.push(t("http.varsNoFolder"));
+  if (noEnv) parts.push(t("http.varsNoEnv"));
   return { ok: missing.length === 0, message: parts.join(" · ") };
 }
 
 /** Tab Vars: bảng "tên biến ← nguồn" lưu biến từ response sau mỗi lần gửi, không cần viết script. */
-function ExtractEditor({ rules, onChange, msg, hasFolder }: {
+function ExtractEditor({ rules, onChange, msg, hasFolder, hasEnv }: {
   rules: ExtractRule[];
   onChange: (r: ExtractRule[]) => void;
   msg: { ok: boolean; message: string } | null;
   hasFolder: boolean;
+  hasEnv: boolean;
 }) {
   const tr = useT();
   const FROM = [
@@ -835,6 +841,7 @@ function ExtractEditor({ rules, onChange, msg, hasFolder }: {
   const SCOPE = [
     { id: "global", label: tr("http.globalVars") },
     { id: "folder", label: tr("http.scopeFolder") },
+    { id: "env", label: tr("http.scopeEnv") },
   ];
   const set = (i: number, p: Partial<ExtractRule>) => onChange(rules.map((r, j) => (j === i ? { ...r, ...p } : r)));
   return (
@@ -852,7 +859,7 @@ function ExtractEditor({ rules, onChange, msg, hasFolder }: {
             placeholder={r.from === "header" ? tr("http.headerName") : r.from === "json" ? "data.token" : ""}
             onChange={(e) => set(i, { path: e.target.value })}
           />
-          <SelectPicker value={r.scope} options={SCOPE} onPick={(id) => set(i, { scope: id as ExtractRule["scope"] })} title={hasFolder ? tr("http.extractScope") : tr("http.varsNoFolder")} className="extract-pick" />
+          <SelectPicker value={r.scope} options={SCOPE} onPick={(id) => set(i, { scope: id as ExtractRule["scope"] })} title={r.scope === "env" && !hasEnv ? tr("http.varsNoEnv") : r.scope === "folder" && !hasFolder ? tr("http.varsNoFolder") : tr("http.extractScope")} className="extract-pick" />
           <button className="icon-btn danger" title={tr("http.delete")} onClick={() => onChange(rules.filter((_, j) => j !== i))}><X /></button>
         </div>
       ))}
@@ -909,6 +916,20 @@ const TAB_LABEL = {
   Params: "http.tabParams", Headers: "http.tabHeaders", Auth: "http.tabAuth", Body: "http.tabBody", Vars: "http.tabVars", Script: "http.tabScript",
 } as const satisfies Record<(typeof REQ_TABS)[number] | (typeof RES_TABS)[number], TKey>;
 
+/** Nút chèn mẫu script (chèn tại con trỏ; dòng đang có chữ → chèn thành dòng mới). Mã giữ nguyên, nhãn dịch. */
+const SNIPPETS: Record<"pre" | "post", { label: TKey; code: string }[]> = {
+  pre: [
+    { label: "http.snipTimestamp", code: 'setVar("ts", String(Math.floor(Date.now() / 1000)));' },
+    { label: "http.snipUuid", code: 'setVar("requestId", pm.variables.replaceIn("{{$guid}}"));' },
+    { label: "http.snipReadVar", code: 'const baseUrl = getVar("baseUrl");' },
+  ],
+  post: [
+    { label: "http.snipSaveToken", code: 'setVar("token", json.token);' },
+    { label: "http.snipStatus200", code: 'pm.test("status 200", () => pm.response.to.have.status(200));' },
+    { label: "http.snipSaveIdFolder", code: 'setFolderVar("id", json.id);' },
+  ],
+};
+
 /** Header suy ra từ cấu hình Auth (đã thay {{biến}}); null nếu kiểu None/thiếu dữ liệu. */
 function authHeader(auth: Auth, vars: Record<string, string>): { name: string; value: string } | null {
   const b64 = (s: string) => { try { return btoa(String.fromCharCode(...new TextEncoder().encode(s))); } catch { return ""; } };
@@ -928,13 +949,196 @@ function fmtSize(n: number) {
 /** Chiều cao mặc định phần request (Params/Headers/Body/Script…); phần response chiếm phần còn lại. */
 const REQ_H = 300;
 
+/** Bắt phím trong vùng request: Ctrl+Enter gửi từ mọi ô (kể cả ô soạn Body/Script); bỏ qua khi đang trong hộp thoại. */
+function isModEnter(e: React.KeyboardEvent) {
+  return (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === "Enter" && !(e.target as HTMLElement).closest?.(".modal");
+}
+
+/** Menu ⋯ ở thanh gửi: timeout, bỏ kiểm TLS, Copy curl, nhân bản request (có ô nhập nên không dùng ContextMenu). */
+function MoreMenu({ timeoutSecs, onTimeout, insecure, onInsecure, onCopyCurl, onDuplicate }: {
+  timeoutSecs: number;
+  onTimeout: (s: number) => void;
+  insecure: boolean;
+  onInsecure: (v: boolean) => void;
+  onCopyCurl: () => void;
+  onDuplicate: () => void;
+}) {
+  const tr = useT();
+  const btn = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!pos) return;
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!pop.current?.contains(t) && !btn.current?.contains(t)) setPos(null);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setPos(null); btn.current?.focus(); } };
+    window.addEventListener("mousedown", onDown, true);
+    window.addEventListener("keydown", onKey, true);
+    const onResize = () => setPos(null);
+    window.addEventListener("resize", onResize);
+    return () => { window.removeEventListener("mousedown", onDown, true); window.removeEventListener("keydown", onKey, true); window.removeEventListener("resize", onResize); };
+  }, [pos]);
+  const act = (f: () => void) => () => { setPos(null); f(); };
+  const W = 290;
+  return (
+    <>
+      <button
+        ref={btn}
+        className={`more-btn ${pos ? "on" : ""}`}
+        title={tr("http.moreOptions")}
+        aria-label={tr("http.moreOptions")}
+        aria-haspopup="menu"
+        aria-expanded={!!pos}
+        onClick={() => { if (pos) return setPos(null); const r = btn.current!.getBoundingClientRect(); setPos({ x: Math.max(4, r.right - W), y: r.bottom + 4 }); }}
+      ><Ellipsis /></button>
+      {pos && createPortal(
+        <div ref={pop} className="ctx http-more" role="menu" style={{ left: pos.x, top: pos.y, width: W }} onMouseDown={(e) => e.stopPropagation()}>
+          <label className="ctx-item http-more-row" title={tr("http.timeoutTitle")}>
+            <span className="ctx-icon"><Timer /></span>
+            <span className="grow">{tr("http.timeout")}</span>
+            <input type="number" min={0} value={timeoutSecs} autoFocus onChange={(e) => onTimeout(Math.max(0, Number(e.target.value) || 0))} />
+            <span className="muted small">{tr("http.seconds")}</span>
+          </label>
+          <label className="ctx-item http-more-row" title={tr("http.skipTlsCertificateCheckDevSelf")}>
+            <span className="ctx-icon"><ShieldOff /></span>
+            <span className="grow">{tr("http.skipTlsLong")}</span>
+            <input type="checkbox" checked={insecure} onChange={(e) => onInsecure(e.target.checked)} />
+          </label>
+          <div className="ctx-sep" role="separator" />
+          <div className="ctx-item" role="menuitem" onClick={act(onCopyCurl)}><span className="ctx-icon"><SquareTerminal /></span><span className="grow">{tr("http.copyAsCurl")}</span></div>
+          <div className="ctx-item" role="menuitem" onClick={act(onDuplicate)}><span className="ctx-icon"><CopyPlus /></span><span className="grow">{tr("http.duplicateRequest")}</span></div>
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
+
+/** Chọn environment đang dùng (dùng chung mọi tab) + mở hộp quản lý. */
+function EnvButton() {
+  const tr = useT();
+  const s = useEnvs();
+  const env = activeEnv(s);
+  const [manage, setManage] = useState(false);
+  return (
+    <div className={`env-pick ${env?.kind === "prod" ? "prod" : ""}`}>
+      <Picker
+        title={tr("http.environment")}
+        filterPlaceholder={tr("http.filter")}
+        label={env
+          ? <span className="env-pick-label"><EnvTag env={env.kind} /><span className="ellipsis">{env.name || tr("http.unnamedEnv")}</span></span>
+          : <span className="env-pick-label muted"><Layers /><span className="ellipsis">{tr("http.noEnvironment")}</span></span>}
+        items={[
+          { id: "", label: tr("http.noEnvironment"), selected: !env },
+          ...s.list.map((e) => ({ id: e.id, label: e.name || tr("http.unnamedEnv"), hint: e.kind.toUpperCase(), selected: e.id === s.active })),
+          { id: "__manage", label: tr("http.manageEnvironments"), icon: <Settings2 /> },
+        ]}
+        onPick={(id) => (id === "__manage" ? setManage(true) : setActiveEnv(id || null))}
+      />
+      {manage && <EnvModal onClose={() => setManage(false)} />}
+    </div>
+  );
+}
+
+/** Quản lý environment: danh sách bên trái, sửa tên / mức DEV-STAGING-PROD / biến của environment đang chọn bên phải. */
+function EnvModal({ onClose }: { onClose: () => void }) {
+  const tr = useT();
+  const s = useEnvs();
+  const [selId, setSelId] = useState<string | null>(() => s.active ?? s.list[0]?.id ?? null);
+  const sel = s.list.find((e) => e.id === selId) ?? null;
+  const [k, setK] = useState("");
+  const [v, setV] = useState("");
+  const add = () => { if (sel && k.trim()) { setEnvVar(sel.id, k.trim(), v); setK(""); setV(""); } };
+  const create = () => setSelId(addEnv(tr("http.newEnvName", { n: s.list.length + 1 }), "dev"));
+  return (
+    <Modal title={<><Layers /> {tr("http.environments")}</>} width={760} onClose={onClose}>
+      <div className="env-modal">
+        <div className="env-list">
+          {s.list.map((e) => (
+            <div
+              key={e.id}
+              className={`side-item ${e.id === selId ? "sel" : ""} ${e.kind === "prod" ? "prod" : ""}`}
+              tabIndex={0}
+              onClick={() => setSelId(e.id)}
+              onKeyDown={(ev) => rowKey(ev, { Enter: () => setSelId(e.id) })}
+            >
+              <span className="grow ellipsis">{e.name || tr("http.unnamedEnv")}</span>
+              {e.id === s.active && <Check className="env-active" />}
+              <EnvTag env={e.kind} />
+            </div>
+          ))}
+          {s.list.length === 0 && <div className="muted small pad">{tr("http.noEnvsYet")}</div>}
+          <button className="kv-add env-add" onClick={create}><Plus /> {tr("http.addEnvironment")}</button>
+        </div>
+        <div className="form save-form env-edit">
+          {!sel ? <div className="muted small">{tr("http.envHint")}</div> : (
+            <>
+              <div className="form-row">
+                <label className="grow">{tr("http.name")}<input value={sel.name} onChange={(e) => updateEnv(sel.id, { name: e.target.value })} /></label>
+                <div className="field env-kind">
+                  <span className="field-cap">{tr("http.envKind")}</span>
+                  <EnvPicker value={sel.kind} onPick={(kind) => updateEnv(sel.id, { kind })} />
+                </div>
+              </div>
+              <div className="muted small">{tr("http.envHint")}</div>
+              {Object.keys(sel.vars).length === 0 && <div className="muted small">{tr("http.noVariablesYet")}</div>}
+              {Object.entries(sel.vars).map(([name, val]) => (
+                <div className="var-row" key={name}>
+                  <span className="mono var-k ellipsis" title={name}>{name}</span>
+                  <input value={val} onChange={(e) => setEnvVar(sel.id, name, e.target.value)} />
+                  <button className="icon-btn danger" title={tr("http.delete")} onClick={() => void confirmDialog({ message: tr("http.deleteVarConfirm", { name }) }).then((ok) => ok && setEnvVar(sel.id, name, null))}><Trash2 /></button>
+                </div>
+              ))}
+              <div className="var-row">
+                <input placeholder={tr("http.variableName")} value={k} onChange={(e) => setK(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+                <input placeholder={tr("http.value2")} value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+                <button disabled={!k.trim()} onClick={add}><Plus />{tr("http.add")}</button>
+              </div>
+              <div className="toolbar env-foot">
+                <span className="grow" />
+                <button className="danger" onClick={() => void confirmDialog({ message: tr("http.deleteEnvConfirm", { name: sel.name }) }).then((ok) => { if (ok) { removeEnv(sel.id); setSelId(null); } })}><Trash2 />{tr("http.delete")}</button>
+                <button onClick={onClose}><X />{tr("http.close")}</button>
+                <button className="primary" disabled={s.active === sel.id} onClick={() => setActiveEnv(sel.id)}><Check />{tr("http.useEnvironment")}</button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** Dòng trạng thái một dòng dưới ô script: lỗi cú pháp (kiểm lúc gõ) hoặc kết quả lần chạy trước. */
+function ScriptStatus({ src, last }: { src: string; last: { ok: boolean; message: string } | null }) {
+  const tr = useT();
+  const d = useDeferredValue(src);
+  const ready = useScriptEngineReady(); // lần đầu máy script chưa nạp → scriptSyntaxError nạp ngầm, xong thì kiểm lại
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const err = useMemo(() => scriptSyntaxError(d), [d, ready]);
+  if (err) return <div className="script-status danger-text"><TriangleAlert /><span className="ellipsis" title={err}>{tr("http.syntaxError", { msg: err })}</span></div>;
+  if (!last) return <div className="script-status muted">{tr("http.scriptNotRun")}</div>;
+  return (
+    <div className={`script-status ${last.ok ? "ok-text" : "danger-text"}`}>
+      {last.ok ? <Check /> : <TriangleAlert />}<span className="ellipsis" title={last.message}>{tr("http.lastRun", { msg: last.message })}</span>
+    </div>
+  );
+}
+
+/** Kiểm cú pháp cho ô soạn script (gạch đỏ dòng lỗi). */
+const scriptCheck = (text: string) => scriptIssue(text, scriptSyntaxError(text));
+
 function TabView({ tab }: { tab: Tab }) {
   const tr = useT();
   const log = useWorkbench((s) => s.log);
   const [req, setReq] = useState<ReqState>(() => loadReq(tab));
   const globalVars = useVars();
   const treeNow = useTree();
+  const envState = useEnvs();
+  const env = activeEnv(envState);
   const [reqTab, setReqTab] = useState<(typeof REQ_TABS)[number]>("Params");
+  const [scriptTab, setScriptTab] = useState<"pre" | "post">(() => (tab.payload.preScript && !tab.payload.script ? "pre" : "post"));
   const [resTab, setResTab] = useState<(typeof RES_TABS)[number]>("Body");
   const [reqH, setReqH] = useSplitSize("http.reqPane", REQ_H, 90, 2000);
   const [resp, setResp] = useState<HttpResp | null>(null);
@@ -946,16 +1150,20 @@ function TabView({ tab }: { tab: Tab }) {
     return v == null ? 30 : Math.max(0, Number(v) || 0);
   });
   const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
   // Đã lưu vào collection chưa (id của node); null = chưa lưu.
   const [savedId, setSavedId] = useState<string | null>(() => (typeof tab.payload.savedId === "string" ? tab.payload.savedId : null));
   /** Hộp lưu đang mở: tên gợi ý ban đầu; null = đóng. (Cây collection chỉ theo dõi trong hộp — đổi cây không vẽ lại tab.) */
   const [saveInit, setSaveInit] = useState<string | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
-  const [scriptMsg, setScriptMsg] = useState<{ ok: boolean; message: string } | null>(null);
+  const [preMsg, setPreMsg] = useState<{ ok: boolean; message: string } | null>(null);
+  const [postMsg, setPostMsg] = useState<{ ok: boolean; message: string } | null>(null);
   const [extractMsg, setExtractMsg] = useState<{ ok: boolean; message: string } | null>(null);
+  const scriptApi = useRef<CodeFieldApi | null>(null);
+  const engineReady = useScriptEngineReady();
 
   const patch = (p: Partial<ReqState>) => setReq((r) => ({ ...r, ...p }));
+  const prodFolder = !!savedId && isUnderProd(savedId) === true;
+  const isProd = prodFolder || env?.kind === "prod";
 
   const applyCurl = (text: string) => {
     const p = parseCurl(text);
@@ -980,17 +1188,18 @@ function TabView({ tab }: { tab: Tab }) {
     if (!url) return setError(tr("http.enterAUrl"));
     // Dán nguyên lệnh curl vào ô URL rồi bấm Send → tách trước.
     if (looksLikeCurl(url)) return applyCurl(url);
-    if (savedId && isUnderProd(savedId) && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+    if (sendIdRef.current) return; // đang gửi (Enter ở ô URL / Ctrl+Enter không bị chặn bởi nút) → không gửi trùng
+    // Thư mục PROD hoặc environment PROD: method ghi phải xác nhận.
+    if (isProd && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
       const ok = await confirmDialog({ message: tr("http.confirmSendProd", { method: req.method, url }), confirmLabel: tr("http.sendToProd") });
       if (!ok) return;
     }
-    if (sendIdRef.current) return; // đang gửi (Enter ở ô URL không bị chặn bởi nút disabled) → không gửi trùng
+    if (sendIdRef.current) return;
     const sid = `h${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     sendIdRef.current = sid;
     const current = () => sendIdRef.current === sid;
     setSending(true);
     setError("");
-    setScriptMsg(null);
     try {
       // Pre-request script: chạy TRƯỚC khi thay biến (vd. tính timestamp/chữ ký → setVar).
       if (req.preScript.trim()) {
@@ -1000,14 +1209,14 @@ function TabView({ tab }: { tab: Tab }) {
           body: req.body,
           headers: Object.fromEntries(req.headers.filter((h) => h.on && h.name.trim()).map((h) => [h.name, h.value])),
         }, folderScope(savedId));
-        setScriptMsg(pre);
+        setPreMsg(pre);
         log(`[pre-script] ${pre.message}`);
         if (!current()) return;
         if (!pre.ok) return; // pre-script lỗi → không gửi
       }
       // Thay {{biến}} trong URL / header / body và chèn header xác thực.
-      // Biến chung 🔑, bị biến của các thư mục chứa request đè (thư mục gần hơn thắng).
-      const vars = { ...getVars(), ...folderVarsFor(savedId) };
+      // Biến chung 🔑 ‹ environment đang chọn ‹ biến các thư mục chứa request (thư mục gần hơn thắng).
+      const vars = effectiveVars(savedId);
       const sub = (s: string) => substitute(s, vars);
       const hdrs = req.headers.filter((h) => h.on && h.name.trim()).map((h) => ({ name: sub(h.name), value: sub(h.value) }));
       const ah = authHeader(req.auth, vars);
@@ -1038,7 +1247,7 @@ function TabView({ tab }: { tab: Tab }) {
       // Script sau response (vd. lưu token vào biến).
       if (req.script.trim()) {
         const out = await runScript(req.script, r, folderScope(savedId));
-        setScriptMsg(out);
+        setPostMsg(out);
         log(`[script] ${out.message}`);
       }
     } catch (e) {
@@ -1070,11 +1279,16 @@ function TabView({ tab }: { tab: Tab }) {
   // Đóng tab khi đang gửi → hủy luôn.
   useEffect(() => () => { if (sendIdRef.current) void cancelHttp(sendIdRef.current); }, []);
 
-  const copyCurl = () => {
-    void copyText(toCurl(req, savedId));
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1200);
+  const copyCurl = () => void copyText(toCurl(req, savedId));
+  const duplicate = () => {
+    useWorkbench.getState().openTab({
+      id: `http:new-${tabUid()}`,
+      appId: "http",
+      title: tr("http.copyOfName", { name: tab.title }),
+      payload: { method: req.method, url: req.url, headers: req.headers, body: req.body, insecure: req.insecure, auth: req.auth, preScript: req.preScript, script: req.script, extract: req.extract },
+    });
   };
+  const setTimeoutPersist = (v: number) => { setTimeoutSecs(v); localStorage.setItem("devstation.http.timeoutSecs", String(v)); };
 
   // Body có phải JSON hợp lệ (để bật nút Format/Minify).
   const bodyIsJson = useMemo(() => {
@@ -1131,19 +1345,48 @@ function TabView({ tab }: { tab: Tab }) {
     log(t("http.logSavedRequest", { name }));
   };
 
-  // Tra biến cho tô màu {{biến}}: thư mục gần nhất có biến → biến chung → biến động.
+  // Tra biến cho tô màu {{biến}}: thư mục gần nhất → thư mục cha → environment đang chọn → biến chung → biến động.
   const varLookup = useMemo<VarLookup>(() => {
     const chain = savedId ? folderChain(savedId) ?? [] : [];
-    return (name) => {
-      for (let i = chain.length - 1; i >= 0; i--) {
-        const v = chain[i].vars;
-        if (v && name in v) return { value: v[name], source: tr("http.varFromFolder", { name: chain[i].name }) };
+    const layers: VarLayer[] = [
+      { source: tr("http.globalVars"), vars: globalVars },
+      ...(env ? [{ source: tr("http.varFromEnv", { name: env.name || tr("http.unnamedEnv") }), vars: env.vars }] : []),
+      ...chain.map((f) => ({ source: tr("http.varFromFolder", { name: f.name }), vars: f.vars ?? {} })),
+    ];
+    return (name) => lookupLayers(layers, name)
+      ?? (DYNAMIC_VARS.includes(name) ? { value: tr("http.dynamicVarValue"), source: tr("http.dynamicVar") } : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedId, globalVars, treeNow, env, tr]);
+
+  // Thanh tab: method màu + đoạn cuối đường dẫn, chấm "chưa lưu", viền đỏ khi PROD (thư mục hoặc environment).
+  const tabDirty = savedId ? dirty : !!(dReq.url.trim() || dReq.body.trim());
+  const label = shortPath(dReq.url) || undefined;
+  useEffect(() => {
+    const p: Partial<Tab> = {};
+    if (!!tab.danger !== isProd) p.danger = isProd;
+    if (!!tab.dirty !== tabDirty) p.dirty = tabDirty;
+    if (tab.label !== label) p.label = label;
+    if (tab.badge?.text !== req.method) p.badge = { text: req.method, className: `m-${req.method}` };
+    if (Object.keys(p).length) useWorkbench.getState().updateTab(tab.id, p);
+  }, [tab, isProd, tabDirty, label, req.method]);
+
+  // Chuột phải một giá trị trong cây response → "Lưu thành biến": thêm quy tắc vào tab Vars + lưu ngay giá trị hiện tại.
+  const respApi = useRef<RespApi>(null!);
+  const hasFolder = !!savedId && (folderChain(savedId)?.length ?? 0) > 0;
+  const defaultScope: ExtractRule["scope"] = hasFolder ? "folder" : env ? "env" : "global";
+  respApi.current = {
+    scopeLabel: defaultScope === "folder" ? tr("http.toFolder") : defaultScope === "env" ? tr("http.toEnv", { name: env?.name ?? "" }) : tr("http.toGlobal"),
+    saveVar: (path) => {
+      const rule: ExtractRule = { on: true, name: suggestVarName(path), from: "json", path, scope: defaultScope };
+      setReq((r) => ({ ...r, extract: [...r.extract, rule] }));
+      if (resp) {
+        const out = applyExtract([rule], resp, savedId);
+        setExtractMsg(out);
+        log(`[vars] ${out.message}`);
       }
-      if (name in globalVars) return { value: globalVars[name], source: tr("http.globalVars") };
-      if (DYNAMIC_VARS.includes(name)) return { value: tr("http.dynamicVarValue"), source: tr("http.dynamicVar") };
-      return null;
-    };
-  }, [savedId, globalVars, treeNow, tr]);
+      setReqTab("Vars");
+    },
+  };
 
   // Đăng ký với hỏi-trước-khi-đóng. Request mới mà còn trống (chưa gõ URL/body) không tính là chưa lưu.
   const ctl = useRef({ req, savedId, baseline, title: tab.title, onSave });
@@ -1185,11 +1428,20 @@ function TabView({ tab }: { tab: Tab }) {
 
   const headerCount = req.headers.filter((h) => h.on && h.name.trim()).length;
   const paramCount = parseQuery(req.url).params.length;
+  const scriptSrc = scriptTab === "pre" ? req.preScript : req.script;
 
   return (
     <VarsCtx.Provider value={varLookup}>
-    <div className="view http">
-      <div className="toolbar">
+    <div
+      className="view http"
+      onKeyDownCapture={(e) => {
+        if (!isModEnter(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!sending) void send();
+      }}
+    >
+      <div className="toolbar send-bar">
         <SelectPicker
           className="method-picker"
           value={req.method}
@@ -1207,29 +1459,27 @@ function TabView({ tab }: { tab: Tab }) {
             const text = e.clipboardData.getData("text");
             if (looksLikeCurl(text)) { e.preventDefault(); applyCurl(text); }
           }}
-          onKeyDown={(e) => e.key === "Enter" && void send()}
+          onKeyDown={(e) => e.key === "Enter" && !e.ctrlKey && !e.metaKey && void send()}
         />
         {urlIsCurl && <button onClick={() => applyCurl(req.url)} title={tr("http.parseCurlCommandIntoARequest")}><CornerRightDown /> {tr("http.parseCurl")}</button>}
-        <label className="db-timeout" title={tr("http.timeoutTitle")}>
-          <Timer />
-          <input
-            type="number"
-            min={0}
-            value={timeoutSecs}
-            onChange={(e) => { const v = Math.max(0, Number(e.target.value) || 0); setTimeoutSecs(v); localStorage.setItem("devstation.http.timeoutSecs", String(v)); }}
-          />s
-        </label>
-        <button className={sending ? "danger" : "primary"} onClick={() => (sending ? cancelSend() : void send())} title={sending ? tr("http.cancelTitle") : undefined}>
-          <Swap on={sending} a={<><Square /> {tr("http.cancel")}</>} b={<><Send /> {tr("http.send")}</>} />
+        <EnvButton />
+        <button className={sending ? "danger" : "primary"} onClick={() => (sending ? cancelSend() : void send())} title={sending ? tr("http.cancelTitle") : tr("http.sendTitle")}>
+          <Swap on={sending} a={<><Square /> {tr("http.cancel")}</>} b={<><Send /> {tr("http.send")} <span className="kbd">Ctrl+↵</span></>} />
         </button>
         <button
           onClick={onSave}
-          title={`${savedId ? tr("http.overwriteTheSavedRequest") : tr("http.saveThisRequestIntoAFolder")}${dirty ? ` • ${tr("http.unsavedChanges")}` : ""} (Ctrl+S)`}
+          title={`${savedId ? tr("http.overwriteTheSavedRequest") : tr("http.saveThisRequestIntoAFolder")}${tabDirty ? ` • ${tr("http.unsavedChanges")}` : ""} (Ctrl+S)`}
         >
           {savedFlash ? <Check /> : <Save />} {savedFlash ? tr("http.saved") : savedId ? tr("http.save") : tr("http.save2")}
-          {savedId && <span className="unsaved-dot" style={{ visibility: !savedFlash && dirty ? "visible" : "hidden" }}>•</span>}
         </button>
-        <button onClick={copyCurl} title={tr("http.copyThisRequestAsACurl")}><Swap on={copied} a={<><Check /> {tr("http.copied")}</>} b={<><Copy /> {tr("http.copyCurl")}</>} /></button>
+        <MoreMenu
+          timeoutSecs={timeoutSecs}
+          onTimeout={setTimeoutPersist}
+          insecure={req.insecure}
+          onInsecure={(v) => patch({ insecure: v })}
+          onCopyCurl={copyCurl}
+          onDuplicate={duplicate}
+        />
       </div>
 
       {saveInit !== null && <SaveModal initialName={saveInit} onSave={confirmSave} onClose={closeSaveModal} />}
@@ -1242,76 +1492,72 @@ function TabView({ tab }: { tab: Tab }) {
           {REQ_TABS.map((t) => (
             <button key={t} className={t === reqTab ? "on" : ""} onClick={() => setReqTab(t)}>
               {tr(TAB_LABEL[t])}
-              {t === "Headers" && headerCount > 0 ? ` (${headerCount})` : ""}
-              {t === "Params" && paramCount > 0 ? ` (${paramCount})` : ""}
-              {t === "Auth" && req.auth.type !== "none" ? " •" : ""}
-              {t === "Script" && (req.preScript.trim() || req.script.trim()) ? " •" : ""}
-              {t === "Vars" && req.extract.length > 0 ? ` (${req.extract.length})` : ""}
+              {t === "Headers" && headerCount > 0 && <span className="subtab-n">{headerCount}</span>}
+              {t === "Params" && paramCount > 0 && <span className="subtab-n">{paramCount}</span>}
+              {t === "Vars" && req.extract.length > 0 && <span className="subtab-n">{req.extract.length}</span>}
+              {t === "Auth" && req.auth.type !== "none" && <span className="subtab-dot">•</span>}
+              {t === "Script" && (req.preScript.trim() || req.script.trim()) && <span className="subtab-dot">•</span>}
             </button>
           ))}
           <span className="grow" />
-          <label className="insecure" title={tr("http.skipTlsCertificateCheckDevSelf")}>
-            <input type="checkbox" checked={req.insecure} onChange={(e) => patch({ insecure: e.target.checked })} /> {tr("http.skipTls")}
-          </label>
+          {req.insecure && <span className="muted small tls-off" title={tr("http.skipTlsCertificateCheckDevSelf")}><ShieldOff /> {tr("http.skipTls")}</span>}
+          {reqTab === "Body" && !BODYLESS.has(req.method) && (
+            <>
+              <span className="muted small">{req.body.trim() ? `${bodyIsJson ? "JSON · " : ""}${tr("http.chars", { bodyLength: req.body.length })}` : tr("http.requestBody")}</span>
+              <button className="ghost-sm" disabled={!bodyIsJson} title={tr("http.formatJsonForReadability")} onClick={() => formatBody(false)}><Sparkles /> {tr("http.formatJson")}</button>
+              <button className="ghost-sm" disabled={!bodyIsJson} title={tr("http.collapseJsonToOneLine")} onClick={() => formatBody(true)}><Minimize2 />{tr("http.minify")}</button>
+            </>
+          )}
         </div>
         <div className="req-body">
           {reqTab === "Params" && <ParamsEditor url={req.url} onUrl={(u) => patch({ url: u })} />}
           {reqTab === "Headers" && <KVEditor rows={req.headers} onChange={(h) => patch({ headers: h })} addLabel={tr("http.addHeader")} />}
           {reqTab === "Auth" && <AuthEditor auth={req.auth} onChange={(a) => patch({ auth: a })} />}
-          {reqTab === "Vars" && <ExtractEditor rules={req.extract} onChange={(x) => patch({ extract: x })} msg={extractMsg} hasFolder={!!savedId && (folderChain(savedId)?.length ?? 0) > 0} />}
+          {reqTab === "Vars" && <ExtractEditor rules={req.extract} onChange={(x) => patch({ extract: x })} msg={extractMsg} hasFolder={hasFolder} hasEnv={!!env} />}
           {reqTab === "Script" && (
             <div className="script-editor">
-              <div className="script-section">
-                <div className="script-title">{tr("http.preRequest")}<VarHelpButton label /></div>
-                <div className="muted small script-help">
-                  {tr("http.runsBeforeSendingComputeSetvarUsed")} <span className="mono">req</span>, <span className="mono">vars</span>, <span className="mono">setVar</span>, <span className="mono">getVar</span>.
+              <div className="script-bar">
+                <div className="ax-seg" role="tablist">
+                  <button role="tab" aria-selected={scriptTab === "pre"} className={scriptTab === "pre" ? "on" : ""} onClick={() => setScriptTab("pre")}>
+                    {tr("http.preRequest")}{req.preScript.trim() && <span className="subtab-dot">•</span>}
+                  </button>
+                  <button role="tab" aria-selected={scriptTab === "post"} className={scriptTab === "post" ? "on" : ""} onClick={() => setScriptTab("post")}>
+                    {tr("http.postResponse")}{req.script.trim() && <span className="subtab-dot">•</span>}
+                  </button>
                 </div>
-                <textarea
-                  className="req-raw mono script-pre"
-                  spellCheck={false}
-                  value={req.preScript}
-                  placeholder={tr("http.eGTimestampSignatureSetvarTs")}
-                  onChange={(e) => patch({ preScript: e.target.value })}
-                />
-                <SyntaxNote src={req.preScript} />
+                <span className="muted small snip-cap">{tr("http.insertSnippet")}</span>
+                {SNIPPETS[scriptTab].map((s) => (
+                  <button key={s.label} className="snip" title={s.code} onClick={() => scriptApi.current?.insert(s.code)}><Zap />{tr(s.label)}</button>
+                ))}
+                <span className="grow" />
+                <VarHelpButton label />
               </div>
-              <div className="script-section">
-                <div className="script-title">{tr("http.afterResponse")}</div>
-                <div className="muted small script-help">
-                  {tr("http.runsAfterTheResponseAvailable")} <span className="mono">json</span>, <span className="mono">resp</span>
-                  {" "}(status/headers/body), <span className="mono">setVar(name, value)</span>, <span className="mono">getVar(name)</span>.
-                </div>
-                <textarea
-                  className="req-raw mono script-post"
-                  spellCheck={false}
-                  value={req.script}
-                  placeholder={tr("http.saveTokenFromResponseIntoSetvar")}
-                  onChange={(e) => patch({ script: e.target.value })}
-                />
-                <SyntaxNote src={req.script} />
-              </div>
-              {scriptMsg && <div className={`script-msg ${scriptMsg.ok ? "" : "danger-text"}`}>{scriptMsg.ok ? <Check /> : <TriangleAlert />} {scriptMsg.message}</div>}
+              <CodeField
+                key={scriptTab}
+                lang="js"
+                className="script-code"
+                value={scriptSrc}
+                placeholder={scriptTab === "pre" ? tr("http.eGTimestampSignatureSetvarTs") : tr("http.saveTokenFromResponseIntoSetvar")}
+                onChange={(v) => patch(scriptTab === "pre" ? { preScript: v } : { script: v })}
+                check={scriptCheck}
+                recheck={engineReady}
+                apiRef={scriptApi}
+              />
+              <ScriptStatus src={scriptSrc} last={scriptTab === "pre" ? preMsg : postMsg} />
             </div>
           )}
           {reqTab === "Body" && (
             BODYLESS.has(req.method) ? (
               <div className="empty">{tr("http.sendsNoRequestBody", { method: req.method })}</div>
             ) : (
-              <>
-                <div className="body-toolbar">
-                  <span className="muted small grow">{req.body.trim() ? tr("http.chars", { bodyLength: req.body.length }) : tr("http.requestBody")}</span>
-                  <button className="link" disabled={!bodyIsJson} title={tr("http.formatJsonForReadability")} onClick={() => formatBody(false)}><Sparkles /> {tr("http.formatJson")}</button>
-                  <button className="link" disabled={!bodyIsJson} title={tr("http.collapseJsonToOneLine")} onClick={() => formatBody(true)}><Minimize2 />{tr("http.minify")}</button>
-                </div>
-                <VarField
-                  multiline
-                  className="req-raw-wrap"
-                  inputClassName="req-raw mono"
-                  value={req.body}
-                  placeholder={tr("http.requestBodyJsonFormExample")}
-                  onChange={(v) => patch({ body: v })}
-                />
-              </>
+              <CodeField
+                lang="json"
+                className="body-code"
+                value={req.body}
+                placeholder={tr("http.requestBodyJsonFormExample")}
+                onChange={(v) => patch({ body: v })}
+                check={jsonIssue}
+              />
             )
           )}
         </div>
@@ -1319,7 +1565,7 @@ function TabView({ tab }: { tab: Tab }) {
       {/* live="prev": lúc kéo chỉ đổi style.height của phần request, thả chuột mới chốt state. */}
       <Splitter axis="y" live="prev" min={90} max={2000} onResize={(d) => setReqH((h) => h + d)} onReset={() => setReqH(REQ_H)} />
 
-      <ResponsePane resp={resp} sending={sending} resTab={resTab} setResTab={setResTab} />
+      <ResponsePane resp={resp} sending={sending} resTab={resTab} setResTab={setResTab} tabId={tab.id} api={respApi} />
     </div>
     </VarsCtx.Provider>
   );
@@ -1360,58 +1606,159 @@ function SaveModal({ initialName, onSave, onClose }: { initialName: string; onSa
   );
 }
 
+/** Hành động từ khung response lên tab (ref ổn định → ResponsePane memo không vẽ lại khi gõ). */
+interface RespApi {
+  saveVar: (path: string) => void;
+  /** "vào thư mục" / "vào environment X" / "vào biến chung" — gợi ý trong menu chuột phải. */
+  scopeLabel: string;
+}
+
+type ResView = "tree" | "pretty" | "raw";
+const RES_VIEW_KEY = "devstation.http.resView";
+/** Quá cỡ này thì không tô chỗ khớp tìm kiếm trong Pretty/Raw (tránh đơ). */
+const MARK_MAX = 2 * 1024 * 1024;
+
+/** Tô vàng chỗ khớp `q` trong văn bản (không phân biệt hoa thường, tối đa 2000 chỗ). */
+function markText(text: string, q: string): ReactNode {
+  if (!q || text.length > MARK_MAX) return text;
+  const low = text.toLowerCase();
+  const out: ReactNode[] = [];
+  let i = 0, n = 0;
+  for (let j = low.indexOf(q); j >= 0 && n < 2000; j = low.indexOf(q, j + q.length), n++) {
+    out.push(text.slice(i, j), <mark key={j} className="jt-hit">{text.slice(j, j + q.length)}</mark>);
+    i = j + q.length;
+  }
+  if (!n) return text;
+  out.push(text.slice(i));
+  return out;
+}
+
 /** Khung response (memo): gõ URL/body/header ở trên không vẽ lại body response lớn + bảng header. */
-const ResponsePane = memo(function ResponsePane({ resp, sending, resTab, setResTab }: {
+const ResponsePane = memo(function ResponsePane({ resp, sending, resTab, setResTab, tabId, api }: {
   resp: HttpResp | null;
   sending: boolean;
   resTab: (typeof RES_TABS)[number];
   setResTab: (t: (typeof RES_TABS)[number]) => void;
+  tabId: string;
+  api: { current: RespApi };
 }) {
   const tr = useT();
-  const [pretty, setPretty] = useState(true);
-  const isJson = useMemo(() => {
-    const contentType = resp?.headers.find(([k]) => k.toLowerCase() === "content-type")?.[1] ?? "";
-    return /json/i.test(contentType) || /^\s*[[{]/.test(resp?.body ?? "");
+  const [view, setView] = useState<ResView>(() => {
+    const v = localStorage.getItem(RES_VIEW_KEY);
+    return v === "pretty" || v === "raw" ? v : "tree";
+  });
+  const [query, setQuery] = useState("");
+  const q = useDeferredValue(query.trim().toLowerCase());
+  const [menu, setMenu] = useState<{ x: number; y: number; path: string; value: unknown } | null>(null);
+  const [fileMsg, setFileMsg] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  /** Body đã parse nếu là JSON (theo Content-Type hoặc dáng `{` / `[`); undefined = không phải JSON. */
+  const parsed = useMemo(() => {
+    if (!resp) return undefined;
+    const ct = resp.headers.find(([k]) => k.toLowerCase() === "content-type")?.[1] ?? "";
+    if (!/json/i.test(ct) && !/^\s*[[{]/.test(resp.body)) return undefined;
+    try { return { v: JSON.parse(resp.body) as unknown }; } catch { return undefined; }
   }, [resp]);
-  const shownBody = useMemo(() => {
+  const isJson = parsed !== undefined;
+  const mode: ResView = isJson ? view : view === "raw" ? "raw" : "pretty";
+  const text = useMemo(() => {
     if (!resp) return "";
-    if (pretty && isJson) {
-      try {
-        return JSON.stringify(JSON.parse(resp.body), null, 2);
-      } catch {
-        return resp.body;
-      }
-    }
+    if (isJson && mode !== "raw") return JSON.stringify(parsed!.v, null, 2);
     return resp.body;
-  }, [resp, pretty, isJson]);
+  }, [resp, parsed, isJson, mode]);
+  const pick = (v: ResView) => { setView(v); localStorage.setItem(RES_VIEW_KEY, v); };
+
+  // Ctrl+F (tab này đang hiện, focus không ở ô soạn mã / hộp thoại) → ô tìm trong response.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.code !== "KeyF") return;
+      const wb = useWorkbench.getState();
+      if (wb.activeApp !== "http" || wb.apps.http?.activeTabId !== tabId || !searchRef.current) return;
+      const el = e.target as HTMLElement;
+      if (el.closest?.(".cm-editor, .modal")) return;
+      e.preventDefault();
+      setResTab("Body");
+      searchRef.current.focus();
+      searchRef.current.select();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [tabId, setResTab]);
+
+  const onValueMenu = useCallback((path: string, value: unknown, e: React.MouseEvent) => setMenu({ x: e.clientX, y: e.clientY, path, value }), []);
+
+  const saveFile = async () => {
+    if (!resp) return;
+    setFileMsg("");
+    try {
+      const path = await saveDialog({
+        title: tr("http.saveResponse"),
+        defaultPath: isJson ? "response.json" : "response.txt",
+        filters: isJson ? [{ name: "JSON", extensions: ["json"] }] : undefined,
+      });
+      if (typeof path !== "string") return;
+      await saveTextFile(path, isJson && mode !== "raw" ? text : resp.body);
+      setFileMsg(tr("http.savedTo", { path: baseName(path) }));
+    } catch (e) {
+      setFileMsg(errText(e));
+    }
+  };
+
+  const views: ResView[] = isJson ? ["tree", "pretty", "raw"] : ["pretty", "raw"];
+  const VIEW_LABEL: Record<ResView, TKey> = { tree: "http.viewTree", pretty: "http.pretty", raw: "http.raw" };
+  const menuItems = (m: { path: string; value: unknown }): CtxItem[] => [
+    {
+      id: "var", icon: <KeyRound />, label: tr("http.saveAsVar", { name: suggestVarName(m.path) }), hint: api.current.scopeLabel,
+      disabled: !m.path, action: () => api.current.saveVar(m.path),
+    },
+    { id: "val", icon: <Copy />, label: tr("http.copyValue"), action: () => void copyText(typeof m.value === "string" ? m.value : JSON.stringify(m.value, null, 2)) },
+    { id: "path", icon: <Link />, label: tr("http.copyPath"), hint: m.path, disabled: !m.path, action: () => void copyText(m.path) },
+  ];
+
   return (
-      <div className="pane">
+      <div className="pane res-pane">
         <div className="subtabs">
           {RES_TABS.map((t) => (
-            <button key={t} className={t === resTab ? "on" : ""} onClick={() => setResTab(t)}>{tr(TAB_LABEL[t])}</button>
+            <button key={t} className={t === resTab ? "on" : ""} onClick={() => setResTab(t)}>
+              {tr(TAB_LABEL[t])}{t === "Headers" && resp && resp.headers.length > 0 && <span className="subtab-n">{resp.headers.length}</span>}
+            </button>
           ))}
-          {isJson && resTab === "Body" && (
-            <button className={pretty ? "on" : ""} onClick={() => setPretty((v) => !v)} title={tr("http.toggleJsonFormatting")}><Braces />{pretty ? tr("http.pretty") : tr("http.raw")}</button>
+          {resp && resTab === "Body" && (
+            <div className="ax-seg res-views" role="radiogroup">
+              {views.map((v) => (
+                <button key={v} role="radio" aria-checked={mode === v} className={mode === v ? "on" : ""} onClick={() => pick(v)}>{tr(VIEW_LABEL[v])}</button>
+              ))}
+            </div>
           )}
           <span className="grow" />
-          {resp && resTab === "Body" && shownBody && (
-            <button className="icon-btn" title={tr("http.copyResponse")} aria-label={tr("http.copyResponse")} onClick={() => void copyText(shownBody)}><Copy /></button>
+          {resp && resTab === "Body" && (
+            <label className="res-search">
+              <Search />
+              <input ref={searchRef} value={query} placeholder={tr("http.searchResponse")} spellCheck={false} onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); } }} />
+            </label>
           )}
           {resp ? (
             <span className="res-meta">
-              <span className={`res-status st-${Math.floor(resp.status / 100)}`}>{resp.status} {resp.statusText}</span>
+              <span className={`res-badge sb-${Math.floor(resp.status / 100)}`}>{resp.status} {resp.statusText}</span>
               <span className="muted small">{resp.timeMs} ms · {fmtSize(resp.bodyBytes)}</span>
+              <button className="icon-btn" title={tr("http.copyResponse")} aria-label={tr("http.copyResponse")} disabled={!text} onClick={() => void copyText(text)}><Copy /></button>
+              <button className="icon-btn" title={tr("http.saveResponse")} aria-label={tr("http.saveResponse")} onClick={() => void saveFile()}><Download /></button>
             </span>
           ) : (
             <span className="muted small">{sending ? tr("http.sending") : tr("http.notSent")}</span>
           )}
         </div>
+        {fileMsg && resp && <div className="muted small pad res-file-msg">{fileMsg}</div>}
         {!resp ? (
           sending ? <Loading label={tr("http.waitingForResponse")} /> : <div className="empty">{tr("http.clickSendToSendTheRequest")}</div>
         ) : resTab === "Body" ? (
           <>
             {resp.truncated && <div className="muted small pad">{tr("http.responseTooLargeShowingFirst", { p: fmtSize(8 * 1024 * 1024) })}</div>}
-            <pre className="res-raw mono">{shownBody || tr("http.emptyBody")}</pre>
+            {isJson && mode === "tree"
+              ? <div className="res-tree"><JsonTree value={parsed!.v} query={q} openDepth={2} onValueMenu={onValueMenu} /></div>
+              : <pre className={`res-raw mono ${mode === "raw" ? "nowrap" : ""}`}>{text ? markText(text, q) : tr("http.emptyBody")}</pre>}
           </>
         ) : (
           <div className="res-headers mono">
@@ -1421,6 +1768,7 @@ const ResponsePane = memo(function ResponsePane({ resp, sending, resTab, setResT
             {!resp.headers.length && <div className="muted small pad">{t("http.noHeaders")}</div>}
           </div>
         )}
+        {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu)} onClose={() => setMenu(null)} />}
       </div>
   );
 });

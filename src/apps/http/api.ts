@@ -76,4 +76,10 @@ export function readDir(dir: string): Promise<ImportedFile[]> {
   return invoke<ImportedFile[]>("http_read_dir", { dir });
 }
 
+/** Ghi response ra file (lệnh dùng chung `write_text_file`, đường dẫn do hộp thoại Lưu chọn). */
+export function saveTextFile(path: string, content: string): Promise<void> {
+  if (!isTauri()) return Promise.reject(needApp);
+  return invoke<void>("write_text_file", { path, content });
+}
+
 export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
