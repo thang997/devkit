@@ -19,6 +19,17 @@
 
 .script-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
 
+/* Bảng nhớ biến (VarHelp.tsx) */
+.key-grid.var-help { grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); }
+
+.var-help .row { align-items: baseline; }
+
+.var-help code { white-space: nowrap; color: var(--fg); font-size: 12px; }
+
+.var-help .vh-note { color: var(--muted); text-align: right; }
+
+.vh-link { font-size: 11px; text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 10px; }
+
 .script-help { padding: 6px 10px; border-bottom: 1px solid var(--line); }
 
 /* Hai khối script: Pre-request + After response, mỗi khối một ô soạn. */
@@ -82,7 +93,7 @@
 
 .varf-var.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); border-radius: 2px; }
 
-.varf-var.ok.empty { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.varf-var.ok.blank { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
 
 .varf-tip-empty { color: var(--warn); }
 
@@ -135,3 +146,9 @@
 .http-msg { display: flex; gap: 6px; align-items: flex-start; white-space: pre-line; }
 
 .http-msg > span { flex: 1; min-width: 0; }
+
+/* Phần request cao theo thanh kéo (useSplitSize "http.reqPane"), co lại được khi cửa sổ thấp; response lấy phần còn lại.
+   Thanh kéo nằm giữa hai khung: bù gap 8px của .view để không thành khe 16px. */
+.req-pane { flex: 0 1 auto; min-height: 90px; }
+.req-pane + .splitter.y { margin: -4px 0; }
+.req-pane ~ .pane { min-height: 80px; }

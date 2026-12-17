@@ -67,7 +67,7 @@ export function VarField(p: {
       parts.push(p.value.slice(last, m.index));
       const info = lookup(m[1]);
       // Đã khai báo nhưng rỗng (vd. script/Vars chưa lấy được giá trị) → màu vàng, tooltip ghi rõ "trống".
-      const cls = info === null ? "bad" : info.value === "" ? "ok empty" : "ok";
+      const cls = info === null ? "bad" : info.value === "" ? "ok blank" : "ok";
       parts.push(<span key={m.index} className={`varf-var ${cls}`} data-name={m[1]}>{m[0]}</span>);
       last = m.index + m[0].length;
     }

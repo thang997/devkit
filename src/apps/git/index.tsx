@@ -153,6 +153,8 @@ function ignorePattern(p: string, scope: IgnoreScope) {
 }
 
 let jobSeq = 0;
+/** Repo đã kiểm gom object rời trong phiên này (git_maintain). */
+const maintained = new Set<string>();
 
 /** Hàm ổn định cho CommitView (memo) — không tạo closure mới mỗi lần vẽ. */
 const copyHash = (h: string) => void copyText(h);
@@ -340,6 +342,17 @@ function RepoView({ tab }: { tab: Tab }) {
     } finally {
       histLoading.current = false;
     }
+  }, [path]);
+
+  // Repo nhiều object rời → gom ngầm (lần mở sau `git log` khỏi đọc hàng nghìn file nhỏ). Mỗi repo một lần mỗi phiên,
+  // chờ lượt nạp đầu xong + vài giây để không tranh đĩa với lúc đang hiện repo.
+  useEffect(() => {
+    if (maintained.has(path)) return;
+    const id = window.setTimeout(() => {
+      maintained.add(path);
+      void git.maintain(path).then((n) => { if (n > 0) log(`[${repoName(path)}] ${t("git.maintained", { n })}`); }, () => {});
+    }, 8000);
+    return () => window.clearTimeout(id);
   }, [path]);
 
   useEffect(() => {
@@ -750,6 +763,11 @@ function RepoView({ tab }: { tab: Tab }) {
     { id: "copy", icon: <Copy />, label: tr("git.copyBranchName"), action: () => void copyText(b.name) },
   ];
 
+  // Tên nhánh hiện ngay khi danh sách nhánh về (~150ms) — git status lần đầu mở app có thể mất vài giây.
+  const curBranchLabel = status
+    ? status.branch ?? `(detached ${status.head ?? ""})`
+    : branches.find((b) => b.current && !b.remote)?.name ?? "…";
+
   return (
     <div className="view">
       <div className="toolbar git-toolbar">
@@ -762,7 +780,7 @@ function RepoView({ tab }: { tab: Tab }) {
             disabled={!!busy}
             busy={busyKey === "branch"}
             filterPlaceholder={tr("git.filterBranches")}
-            label={<><span className="branch-glyph"><BusyIcon on={busyKey === "branch"} icon={<GitBranch />} /></span> {status?.branch ?? `(detached ${status?.head ?? ""})`}</>}
+            label={<><span className="branch-glyph"><BusyIcon on={busyKey === "branch"} icon={<GitBranch />} /></span> {curBranchLabel}</>}
             items={branchItems}
             onPick={(id) => (id === "\u0000new" ? setNewBranch("") : switchTo(id))}
             onItemContextMenu={(id, e, close) => {

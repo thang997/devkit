@@ -100,6 +100,93 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 
 pub fn init(app: AppHandle) {
     let _ = APP.set(app);
+    warm_recent_repo();
+}
+
+/* ── Làm nóng lúc mở app ──
+ * Lần ĐẦU mở app (nhất là sau khi bật máy) mở repo chậm vài giây: git.exe + DLL chưa nằm trong bộ nhớ đệm của Windows
+ * (Defender còn quét từng file), `git log` phải đọc từng object rời, `git status` đọc thông tin mọi file. Các lần đổi repo
+ * sau thì nhanh. → nhớ repo mở gần nhất (`git-recent.txt`), lúc app khởi động chạy ngầm đúng các lệnh đọc mà RepoView sẽ
+ * chạy (status / nhánh / log 200 / headPushed) để Windows nạp sẵn file vào bộ đệm — người dùng mở Git lúc đó đã nóng.
+ * Chỉ đọc (GIT_OPTIONAL_LOCKS=0), không ghi gì vào repo. */
+static RECENT: OnceLock<Mutex<String>> = OnceLock::new();
+
+fn recent_file() -> PathBuf {
+    crate::pdf::data_dir().join("git-recent.txt")
+}
+
+/** Ghi nhớ repo vừa mở (chỉ ghi file khi đổi repo). */
+fn remember_repo(path: &str) {
+    if cfg!(test) {
+        return; // test không ghi đè file thật trong %LOCALAPPDATA%
+    }
+    let m = RECENT.get_or_init(Default::default);
+    let mut g = m.lock().unwrap();
+    if *g != path {
+        *g = path.to_string();
+        let f = recent_file();
+        if let Some(d) = f.parent() {
+            let _ = std::fs::create_dir_all(d);
+        }
+        let _ = std::fs::write(f, path);
+    }
+}
+
+fn warm_recent_repo() {
+    let Ok(path) = std::fs::read_to_string(recent_file()) else { return };
+    let path = path.trim().to_string();
+    if path.is_empty() || !Path::new(&path).is_dir() {
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        // Đợi cửa sổ đầu hiện xong (không tranh đĩa/CPU với lúc app khởi động).
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        let _ = tokio::join!(
+            raw(&path, &["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"]),
+            raw(&path, &["for-each-ref", "--format=%(refname)%(committerdate:unix)%(subject)", "refs/heads", "refs/remotes"]),
+            raw(&path, &["log", "-n200", "--format=%H%x1f%h%x1f%an%x1f%at%x1f%D%x1f%s%x1e"]),
+            raw(&path, &["rev-list", "-n1", "HEAD", "--not", "--remotes"]),
+        );
+    });
+}
+
+/* ── Gom object rời ──
+ * Repo có hàng nghìn object rời (mỗi commit/file là một file nhỏ trong .git/objects/xx/) → lần đọc đầu `git log` mất 1–3 giây
+ * (đo: rar_reg_sign 2.432 object → 3,0s; doisoat-hub 3.733 → 1,8s). Git chỉ tự gom khi > 6.700 object và chỉ sau lệnh ghi.
+ * Đếm (đọc tên thư mục, không mở file) — từ LOOSE_LIMIT trở lên thì chạy `git gc --auto` với ngưỡng đó: gom vào pack,
+ * ghi commit-graph, dọn object rời không còn dùng quá 2 tuần (mặc định của git). Xếp hàng repo_lock như lệnh ghi. */
+const LOOSE_LIMIT: usize = 500;
+
+fn loose_count(gd: &GitDirs) -> usize {
+    let Ok(rd) = std::fs::read_dir(gd.common.join("objects")) else { return 0 };
+    rd.flatten()
+        .filter(|e| {
+            let n = e.file_name();
+            let n = n.to_string_lossy();
+            n.len() == 2 && n.chars().all(|c| c.is_ascii_hexdigit())
+        })
+        .map(|e| std::fs::read_dir(e.path()).map(|d| d.count()).unwrap_or(0))
+        .sum()
+}
+
+/// Trả số object rời đã gom (0 = không cần gom).
+#[tauri::command]
+pub async fn git_maintain(path: String) -> Result<usize, String> {
+    let Some(gd) = git_dir_of(&path) else { return Ok(0) };
+    let before = tokio::task::spawn_blocking({
+        let gd = GitDirs { own: gd.own.clone(), common: gd.common.clone() };
+        move || loose_count(&gd)
+    })
+    .await
+    .unwrap_or(0);
+    if before < LOOSE_LIMIT {
+        return Ok(0);
+    }
+    let _serial = repo_lock(&path).lock_owned().await;
+    let limit = format!("gc.auto={LOOSE_LIMIT}");
+    git(&path, &["-c", &limit, "-c", "gc.autoDetach=false", "gc", "--auto", "--quiet"]).await?;
+    let after = tokio::task::spawn_blocking(move || loose_count(&gd)).await.unwrap_or(0);
+    Ok(before.saturating_sub(after))
 }
 
 #[tauri::command]
@@ -238,6 +325,7 @@ pub async fn git_status(path: String) -> Result<Status, String> {
     //
     // MERGE_HEAD và số stash đọc thẳng file trong thư mục .git (không tốn thêm tiến trình); không xác định được
     // thư mục .git (cấu trúc lạ) thì mới hỏi git như cũ.
+    remember_repo(&path);
     if let Some(gd) = git_dir_of(&path) {
         let mut st = parse_status(&git(&path, &["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"]).await?);
         st.merging = gd.join("MERGE_HEAD").is_file();
@@ -1548,6 +1636,35 @@ mod tests {
     }
 
     /// Chạy git thật trên repo tạm: commit → sửa → status → diff → stage → log.
+    #[tokio::test]
+    async fn gom_object_roi() {
+        let dir = std::env::temp_dir().join(format!("devstation-git-gc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.to_string_lossy().to_string();
+        git(&p, &["init", "-q", "-b", "main"]).await.unwrap();
+        git(&p, &["config", "user.name", "Test"]).await.unwrap();
+        git(&p, &["config", "user.email", "test@example.com"]).await.unwrap();
+        // Ít object → không gom.
+        std::fs::write(dir.join("a.txt"), "a").unwrap();
+        git(&p, &["add", "."]).await.unwrap();
+        git(&p, &["commit", "-q", "-m", "a"]).await.unwrap();
+        assert_eq!(git_maintain(p.clone()).await.unwrap(), 0);
+        // > 500 object rời → gom, còn lại gần như 0, repo vẫn nguyên.
+        for i in 0..600 {
+            std::fs::write(dir.join(format!("f{i}.txt")), format!("nội dung {i}")).unwrap();
+        }
+        git(&p, &["add", "."]).await.unwrap();
+        git(&p, &["commit", "-q", "-m", "nhiều file"]).await.unwrap();
+        let gd = git_dir_of(&p).unwrap();
+        assert!(loose_count(&gd) > LOOSE_LIMIT);
+        let n = git_maintain(p.clone()).await.unwrap();
+        assert!(n > LOOSE_LIMIT, "gom {n}");
+        assert!(loose_count(&gd) < 10);
+        assert_eq!(git_log(p.clone(), None, None).await.unwrap().len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[tokio::test]
     async fn vong_doi_repo_that() {
         let dir = std::env::temp_dir().join(format!("devstation-git-test-{}", std::process::id()));

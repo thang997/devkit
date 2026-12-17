@@ -16,6 +16,7 @@ import { ContextMenu, type CtxItem } from "../../shell/ContextMenu";
 import { Modal } from "../../shell/Modal";
 import { confirmDialog, dismissConfirm } from "../../shell/confirm";
 import { Splitter, useSplitSize } from "../../shell/Resizable";
+import { tokenizeSql } from "./sqlHighlight";
 import { Loading, Spinner } from "../../shell/Loading";
 import { DRIVERS, describe, newConn, sessionPasswords, useConns, type Conn, type Driver } from "./connections";
 import { addDbFolder, removeDbFolder, renameDbFolder, toggleDbFolder, useDbFolders } from "./folders";
@@ -675,6 +676,15 @@ function deriveQueryName(sql: string): string {
   return s || "Query";
 }
 
+/** Quá số ký tự này thì ô SQL không tô màu (tránh tách lại cả file dump lớn mỗi phím gõ). */
+const HL_MAX = 200_000;
+/** Thuộc tính chữ / khung chép từ ô soạn sang lớp tô màu để chữ trùng khít. */
+const HL_COPY = [
+  "fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "tabSize",
+  "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
+  "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth",
+] as const;
+
 /** Session đọc/ghi nội dung ô SQL (state nằm trong <SqlEditor>). */
 interface SqlApi { get: () => string; set: (v: string) => void }
 /** Dữ liệu cho gợi ý khi gõ SQL. */
@@ -785,15 +795,34 @@ const SqlEditor = memo(function SqlEditor({ api, textRef, src, onRun, onSave, on
     requestAnimationFrame(() => { el.focus(); el.setSelectionRange(caret, caret); });
   };
 
+  // Tô màu cú pháp: lớp chữ đè lên ô soạn (chữ thật trong suốt), như ô {{biến}} của HTTP. Câu quá dài thì thôi tô.
+  const hl = useMemo(() => sql.length > HL_MAX ? null : tokenizeSql(sql), [sql]);
+  const backRef = useRef<HTMLPreElement>(null);
+  const syncBack = () => {
+    const el = textRef.current, b = backRef.current;
+    if (el && b) { b.scrollTop = el.scrollTop; b.scrollLeft = el.scrollLeft; }
+  };
+  useLayoutEffect(() => {
+    const el = textRef.current, b = backRef.current;
+    if (!el || !b) return;
+    const cs = getComputedStyle(el);
+    for (const k of HL_COPY) b.style[k] = cs[k];
+    // Chừa chỗ thanh cuộn dọc của textarea để chữ xuống dòng y hệt.
+    const sb = el.offsetWidth - el.clientWidth - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth);
+    b.style.paddingRight = `${parseFloat(cs.paddingRight) + Math.max(0, sb)}px`;
+    syncBack();
+  });
+
   return (
     <>
+      <div className={`sql-hl ${hl ? "on" : ""}`} style={{ height: edH }}>
       <textarea
         ref={textRef}
         className="db-editor db-editor-main mono"
-        style={{ height: edH }}
         value={sql}
         spellCheck={false}
         placeholder={tr("db.selectCtrlEnterOrCtrlR")}
+        onScroll={syncBack}
         onChange={(e) => { setSql(e.target.value); updateSug(e.currentTarget); }}
         // Gợi ý chỉ hiện khi đang GÕ; bấm chuột / di con trỏ bằng phím thì đóng.
         onClick={() => setSug(null)}
@@ -817,7 +846,14 @@ const SqlEditor = memo(function SqlEditor({ api, textRef, src, onRun, onSave, on
           }
         }}
       />
-      {/* live="prev": lúc kéo chỉ đổi style.height của ô SQL, thả chuột mới chốt state. */}
+      {hl && (
+        <pre className="sql-hl-back" ref={backRef} aria-hidden>
+          {hl.map((t, i) => t.t ? <span key={i} className={`sq-${t.t}`}>{t.v}</span> : t.v)}
+          {"\n"}
+        </pre>
+      )}
+      </div>
+      {/* live="prev": lúc kéo chỉ đổi style.height của khung ô SQL, thả chuột mới chốt state. */}
       <Splitter axis="y" live="prev" min={60} max={900} onResize={(d) => setEdH((h) => h + d)} onReset={() => setEdH(150)} />
       {sug && sug.items.length > 0 && (
         <div

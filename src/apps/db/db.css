@@ -25,7 +25,23 @@
 .db-editor { flex: 0 0 150px; resize: vertical; padding: 8px; tab-size: 2; }
 /* Ô SQL chính: chiều cao theo thanh kéo bên dưới (useSplitSize "db.sqlEditor") — flex-basis cố định 150px trước đây
    đè mọi chiều cao kéo được → ô không giãn/thu được. */
-.db-editor.db-editor-main { flex: 0 0 auto; resize: none; }
+.db-editor.db-editor-main { flex: 1; resize: none; width: 100%; height: 100%; min-height: 0; }
+
+/* Tô màu cú pháp ô SQL: lớp chữ .sql-hl-back đè lên textarea (pointer-events none), chữ thật trong suốt —
+   con trỏ + vùng chọn vẫn là của textarea. Màu lấy bộ --hl-* dùng chung với Editor (ăn theo theme). */
+.sql-hl { position: relative; display: flex; flex: 0 0 auto; min-height: 0; }
+.sql-hl.on > textarea { color: transparent; caret-color: var(--fg); }
+.sql-hl.on > textarea::selection { color: transparent; }
+.sql-hl-back {
+  position: absolute; inset: 0; margin: 0; pointer-events: none; overflow: hidden; color: var(--fg);
+  white-space: pre-wrap; overflow-wrap: break-word; border-style: solid; border-color: transparent; background: none;
+}
+.sq-kw { color: var(--hl-keyword); }
+.sq-str { color: var(--hl-string); }
+.sq-num { color: var(--hl-number); }
+.sq-cmt { color: var(--hl-comment); font-style: italic; }
+.sq-id { color: var(--hl-property); }
+.sq-fn { color: var(--hl-function); }
 
 /* Popup gợi ý SQL (tên bảng/cột/database/từ khoá) — định vị theo con trỏ. */
 .sql-sug {
@@ -283,4 +299,4 @@ body.er-dragging, body.er-dragging * { cursor: grabbing !important; user-select:
 
 .grid tbody tr.grid-pad:hover { background: none; }
 /* Thanh kéo ngay dưới ô SQL: bù bớt gap 8px của .view để không thành khoảng trống dày. */
-.db-editor-main + .splitter.y { margin: -4px 0; }
+.sql-hl + .splitter.y { margin: -4px 0; }

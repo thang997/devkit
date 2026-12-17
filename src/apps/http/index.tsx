@@ -9,7 +9,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import type { AppModule, Tab } from "../types";
 import { setCloseGuard, setQuitGuard, useWorkbench } from "../../store/workbench";
 import { saveChangesDialog } from "../../shell/confirm";
-import { rich, t, useT } from "../../store/lang";
+import { rich, t, useT, type TKey } from "../../store/lang";
 import { TabbedLayout } from "../../shell/TabbedLayout";
 import { ContextMenu, type CtxItem } from "../../shell/ContextMenu";
 import { Modal } from "../../shell/Modal";
@@ -22,6 +22,9 @@ import { looksLikeCurl, parseCurl, parseCurlFile, type ParsedCurl } from "./curl
 import { asRules, newRule, runRules, type ExtractRule } from "./extract";
 import { looksLikePostman, parsePostman, type PmNode } from "./postman";
 import { VarField, VarsCtx, type VarLookup } from "./VarField";
+import { VarHelpButton } from "./VarHelp";
+import { useScriptEngineReady } from "./scriptEngine";
+import { Splitter, useSplitSize } from "../../shell/Resizable";
 import { DYNAMIC_VARS, scriptSyntaxError, getVars, removeVar, runPreScript, runScript, setVar, substitute, useVars, type FolderScope } from "./vars";
 import { folderEnv, folderChain, folderVarsFor, setFolderVar,
   addFolder, addRequest, ensureFolder, flattenFolders, isUnderProd, moveNode, removeNode, renameNode, setFolderEnv, toggleFolder, updateRequest, useTree,
@@ -370,6 +373,7 @@ function Sidebar() {
             onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setImportMenu({ x: r.left, y: r.bottom + 2 }); }}
           ><Download /></button>
           <VarsButton />
+          <VarHelpButton />
         </span>
       </div>
       {msg && (
@@ -790,7 +794,9 @@ function folderScope(savedId: string | null): FolderScope | undefined {
 function SyntaxNote({ src }: { src: string }) {
   const tr = useT();
   const d = useDeferredValue(src);
-  const err = useMemo(() => scriptSyntaxError(d), [d]);
+  const ready = useScriptEngineReady(); // lần đầu máy script chưa nạp → scriptSyntaxError nạp ngầm, xong thì kiểm lại
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const err = useMemo(() => scriptSyntaxError(d), [d, ready]);
   if (!err) return null;
   return <div className="script-msg danger-text syntax-note"><TriangleAlert /> {tr("http.syntaxError", { msg: err })}</div>;
 }
@@ -833,7 +839,7 @@ function ExtractEditor({ rules, onChange, msg, hasFolder }: {
   const set = (i: number, p: Partial<ExtractRule>) => onChange(rules.map((r, j) => (j === i ? { ...r, ...p } : r)));
   return (
     <div className="kv extract">
-      <div className="muted small extract-help">{rich(tr("http.extractHelpRich"), { ex: <span className="mono">data.token</span>, ex2: <span className="mono">items[0].id</span>, use: <span className="mono">{"{{token}}"}</span> })}</div>
+      <div className="muted small extract-help">{rich(tr("http.extractHelpRich"), { ex: <span className="mono">data.token</span>, ex2: <span className="mono">items[0].id</span>, use: <span className="mono">{"{{token}}"}</span> })} <VarHelpButton label /></div>
       {rules.map((r, i) => (
         <div className="extract-row" key={i}>
           <input type="checkbox" checked={r.on} title={tr("http.onOff")} onChange={(e) => set(i, { on: e.target.checked })} />
@@ -898,6 +904,10 @@ function ParamsEditor({ url, onUrl }: { url: string; onUrl: (u: string) => void 
 
 const REQ_TABS = ["Params", "Headers", "Auth", "Body", "Vars", "Script"] as const;
 const RES_TABS = ["Body", "Headers"] as const;
+/** Nhãn hiển thị của tab (id tab giữ tiếng Anh vì dùng làm state). */
+const TAB_LABEL = {
+  Params: "http.tabParams", Headers: "http.tabHeaders", Auth: "http.tabAuth", Body: "http.tabBody", Vars: "http.tabVars", Script: "http.tabScript",
+} as const satisfies Record<(typeof REQ_TABS)[number] | (typeof RES_TABS)[number], TKey>;
 
 /** Header suy ra từ cấu hình Auth (đã thay {{biến}}); null nếu kiểu None/thiếu dữ liệu. */
 function authHeader(auth: Auth, vars: Record<string, string>): { name: string; value: string } | null {
@@ -915,6 +925,9 @@ function fmtSize(n: number) {
   return `${(n / 1024 / 1024).toFixed(2)} MB`;
 }
 
+/** Chiều cao mặc định phần request (Params/Headers/Body/Script…); phần response chiếm phần còn lại. */
+const REQ_H = 300;
+
 function TabView({ tab }: { tab: Tab }) {
   const tr = useT();
   const log = useWorkbench((s) => s.log);
@@ -923,6 +936,7 @@ function TabView({ tab }: { tab: Tab }) {
   const treeNow = useTree();
   const [reqTab, setReqTab] = useState<(typeof REQ_TABS)[number]>("Params");
   const [resTab, setResTab] = useState<(typeof RES_TABS)[number]>("Body");
+  const [reqH, setReqH] = useSplitSize("http.reqPane", REQ_H, 90, 2000);
   const [resp, setResp] = useState<HttpResp | null>(null);
   const [sending, setSending] = useState(false);
   /** Lượt gửi hiện tại: id để Hủy + bỏ qua kết quả của lượt cũ (đã hủy / bị thay). */
@@ -980,7 +994,7 @@ function TabView({ tab }: { tab: Tab }) {
     try {
       // Pre-request script: chạy TRƯỚC khi thay biến (vd. tính timestamp/chữ ký → setVar).
       if (req.preScript.trim()) {
-        const pre = runPreScript(req.preScript, {
+        const pre = await runPreScript(req.preScript, {
           method: req.method,
           url,
           body: req.body,
@@ -988,6 +1002,7 @@ function TabView({ tab }: { tab: Tab }) {
         }, folderScope(savedId));
         setScriptMsg(pre);
         log(`[pre-script] ${pre.message}`);
+        if (!current()) return;
         if (!pre.ok) return; // pre-script lỗi → không gửi
       }
       // Thay {{biến}} trong URL / header / body và chèn header xác thực.
@@ -1022,7 +1037,7 @@ function TabView({ tab }: { tab: Tab }) {
       }
       // Script sau response (vd. lưu token vào biến).
       if (req.script.trim()) {
-        const out = runScript(req.script, r, folderScope(savedId));
+        const out = await runScript(req.script, r, folderScope(savedId));
         setScriptMsg(out);
         log(`[script] ${out.message}`);
       }
@@ -1205,7 +1220,7 @@ function TabView({ tab }: { tab: Tab }) {
           />s
         </label>
         <button className={sending ? "danger" : "primary"} onClick={() => (sending ? cancelSend() : void send())} title={sending ? tr("http.cancelTitle") : undefined}>
-          <Swap on={sending} a={<><Square /> {tr("http.cancel")}</>} b={<><Send /> Send</>} />
+          <Swap on={sending} a={<><Square /> {tr("http.cancel")}</>} b={<><Send /> {tr("http.send")}</>} />
         </button>
         <button
           onClick={onSave}
@@ -1214,18 +1229,19 @@ function TabView({ tab }: { tab: Tab }) {
           {savedFlash ? <Check /> : <Save />} {savedFlash ? tr("http.saved") : savedId ? tr("http.save") : tr("http.save2")}
           {savedId && <span className="unsaved-dot" style={{ visibility: !savedFlash && dirty ? "visible" : "hidden" }}>•</span>}
         </button>
-        <button onClick={copyCurl} title={tr("http.copyThisRequestAsACurl")}><Swap on={copied} a={<><Check /> {tr("http.copied")}</>} b={<><Copy /> Copy curl</>} /></button>
+        <button onClick={copyCurl} title={tr("http.copyThisRequestAsACurl")}><Swap on={copied} a={<><Check /> {tr("http.copied")}</>} b={<><Copy /> {tr("http.copyCurl")}</>} /></button>
       </div>
 
       {saveInit !== null && <SaveModal initialName={saveInit} onSave={confirmSave} onClose={closeSaveModal} />}
 
       {error && <div className="error-box pre">{error}</div>}
 
-      <div className="pane">
+      {/* Chiều cao phần request — kéo thanh ngăn bên dưới để nới/thu phần response (double-click về mặc định), nhớ theo máy. */}
+      <div className="pane req-pane" style={{ height: reqH }}>
         <div className="subtabs">
           {REQ_TABS.map((t) => (
             <button key={t} className={t === reqTab ? "on" : ""} onClick={() => setReqTab(t)}>
-              {t}
+              {tr(TAB_LABEL[t])}
               {t === "Headers" && headerCount > 0 ? ` (${headerCount})` : ""}
               {t === "Params" && paramCount > 0 ? ` (${paramCount})` : ""}
               {t === "Auth" && req.auth.type !== "none" ? " •" : ""}
@@ -1246,7 +1262,7 @@ function TabView({ tab }: { tab: Tab }) {
           {reqTab === "Script" && (
             <div className="script-editor">
               <div className="script-section">
-                <div className="script-title">{tr("http.preRequest")}</div>
+                <div className="script-title">{tr("http.preRequest")}<VarHelpButton label /></div>
                 <div className="muted small script-help">
                   {tr("http.runsBeforeSendingComputeSetvarUsed")} <span className="mono">req</span>, <span className="mono">vars</span>, <span className="mono">setVar</span>, <span className="mono">getVar</span>.
                 </div>
@@ -1284,8 +1300,8 @@ function TabView({ tab }: { tab: Tab }) {
               <>
                 <div className="body-toolbar">
                   <span className="muted small grow">{req.body.trim() ? tr("http.chars", { bodyLength: req.body.length }) : tr("http.requestBody")}</span>
-                  <button className="link" disabled={!bodyIsJson} title={tr("http.formatJsonForReadability")} onClick={() => formatBody(false)}><Sparkles /> Format JSON</button>
-                  <button className="link" disabled={!bodyIsJson} title={tr("http.collapseJsonToOneLine")} onClick={() => formatBody(true)}><Minimize2 />Minify</button>
+                  <button className="link" disabled={!bodyIsJson} title={tr("http.formatJsonForReadability")} onClick={() => formatBody(false)}><Sparkles /> {tr("http.formatJson")}</button>
+                  <button className="link" disabled={!bodyIsJson} title={tr("http.collapseJsonToOneLine")} onClick={() => formatBody(true)}><Minimize2 />{tr("http.minify")}</button>
                 </div>
                 <VarField
                   multiline
@@ -1300,6 +1316,8 @@ function TabView({ tab }: { tab: Tab }) {
           )}
         </div>
       </div>
+      {/* live="prev": lúc kéo chỉ đổi style.height của phần request, thả chuột mới chốt state. */}
+      <Splitter axis="y" live="prev" min={90} max={2000} onResize={(d) => setReqH((h) => h + d)} onReset={() => setReqH(REQ_H)} />
 
       <ResponsePane resp={resp} sending={sending} resTab={resTab} setResTab={setResTab} />
     </div>
@@ -1370,10 +1388,10 @@ const ResponsePane = memo(function ResponsePane({ resp, sending, resTab, setResT
       <div className="pane">
         <div className="subtabs">
           {RES_TABS.map((t) => (
-            <button key={t} className={t === resTab ? "on" : ""} onClick={() => setResTab(t)}>{t}</button>
+            <button key={t} className={t === resTab ? "on" : ""} onClick={() => setResTab(t)}>{tr(TAB_LABEL[t])}</button>
           ))}
           {isJson && resTab === "Body" && (
-            <button className={pretty ? "on" : ""} onClick={() => setPretty((v) => !v)} title={tr("http.toggleJsonFormatting")}><Braces />{pretty ? "Pretty" : "Raw"}</button>
+            <button className={pretty ? "on" : ""} onClick={() => setPretty((v) => !v)} title={tr("http.toggleJsonFormatting")}><Braces />{pretty ? tr("http.pretty") : tr("http.raw")}</button>
           )}
           <span className="grow" />
           {resp && resTab === "Body" && shownBody && (

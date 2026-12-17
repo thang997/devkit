@@ -17,7 +17,7 @@ pub const APP_COMMANDS: &[(&str, &[&str])] = &[
         &[
             "git_status", "git_set_trace", "git_root", "git_find_repos", "git_diff", "git_file_diff", "git_log", "git_show", "git_undo_commit",
             "git_commit_message", "git_reword_head", "git_revert", "git_reset_to", "git_checkout_commit", "git_branch_at", "git_open_commit_remote",
-            "git_repo_info", "git_remote_set_url", "git_remote_add", "git_remote_remove", "git_open_web", "git_head_pushed", "git_branches",
+            "git_repo_info", "git_remote_set_url", "git_remote_add", "git_remote_remove", "git_open_web", "git_head_pushed", "git_maintain", "git_branches",
             "git_merge", "git_rename_branch", "git_delete_branch", "git_stage", "git_unstage", "git_discard", "git_discard_all",
             "git_resolve_side", "git_merge_abort", "git_commit", "git_switch", "git_switch_bring", "git_stash", "git_remote", "git_ignore",
             "git_clone", "git_identity", "git_set_identity", "git_enable_manager", "git_store_credential", "git_account", "git_sign_out",

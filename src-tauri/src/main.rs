@@ -209,6 +209,7 @@ fn main() {
             git::git_remote_remove,
             git::git_open_web,
             git::git_head_pushed,
+            git::git_maintain,
             git::git_branches,
             git::git_merge,
             git::git_rename_branch,
