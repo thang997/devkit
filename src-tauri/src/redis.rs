@@ -114,6 +114,37 @@ pub struct KeysPage {
     /// 0 = đã hết.
     cursor: u64,
     keys: Vec<String>,
+    /// Kiểu từng key (cùng thứ tự `keys`) — chỉ khi `meta = true`, rỗng nếu server chặn TYPE/PTTL.
+    types: Vec<String>,
+    /// PTTL từng key (ms; -1 = không hết hạn, -2 = key vừa mất).
+    ttls: Vec<i64>,
+}
+
+fn val_str(v: &redis::Value) -> String {
+    match v {
+        redis::Value::SimpleString(s) => s.clone(),
+        redis::Value::BulkString(b) => String::from_utf8_lossy(b).into_owned(),
+        redis::Value::Okay => "OK".into(),
+        _ => String::new(),
+    }
+}
+
+/// Tách kết quả pipeline TYPE+PTTL xen kẽ → (types, ttls). Sai số lượng → rỗng.
+fn split_meta(vals: &[redis::Value], n: usize) -> (Vec<String>, Vec<i64>) {
+    if vals.len() != n * 2 {
+        return (vec![], vec![]);
+    }
+    let types = vals.iter().step_by(2).map(val_str).collect();
+    let ttls = vals
+        .iter()
+        .skip(1)
+        .step_by(2)
+        .map(|v| match v {
+            redis::Value::Int(i) => *i,
+            _ => -1,
+        })
+        .collect();
+    (types, ttls)
 }
 
 #[tauri::command]
@@ -123,6 +154,7 @@ pub async fn redis_scan(
     cursor: u64,
     pattern: String,
     count: u32,
+    meta: Option<bool>,
 ) -> Result<KeysPage, String> {
     let mut conn = get(&state, &id)?;
     let pattern = if pattern.trim().is_empty() { "*".to_string() } else { pattern };
@@ -135,7 +167,20 @@ pub async fn redis_scan(
         .query_async(&mut conn)
         .await
         .map_err(|e| e.to_string())?;
-    Ok(KeysPage { cursor: next.parse().unwrap_or(0), keys })
+    // Kiểu + TTL của cả trang trong MỘT lượt mạng (pipeline), không hỏi từng key.
+    let (types, ttls) = if meta.unwrap_or(false) && !keys.is_empty() {
+        let mut p = redis::pipe();
+        for k in &keys {
+            p.cmd("TYPE").arg(k).cmd("PTTL").arg(k);
+        }
+        match p.query_async::<Vec<redis::Value>>(&mut conn).await {
+            Ok(vals) => split_meta(&vals, keys.len()),
+            Err(_) => (vec![], vec![]),
+        }
+    } else {
+        (vec![], vec![])
+    };
+    Ok(KeysPage { cursor: next.parse().unwrap_or(0), keys, types, ttls })
 }
 
 #[derive(Serialize)]
@@ -152,6 +197,8 @@ pub struct KeyDetail {
     rows: Vec<Vec<String>>,
     /// Với kiểu string: nội dung. Kiểu khác: null.
     text: Option<String>,
+    /// MEMORY USAGE (byte) — None nếu server chặn lệnh / bản cũ.
+    mem: Option<i64>,
 }
 
 const PAGE: i64 = 200;
@@ -171,7 +218,15 @@ pub async fn redis_key(state: State<'_, RedisState>, id: String, key: String) ->
         columns: vec![],
         rows: vec![],
         text: None,
+        mem: None,
     };
+    d.mem = redis::cmd("MEMORY")
+        .arg("USAGE")
+        .arg(&key)
+        .query_async::<Option<i64>>(&mut conn)
+        .await
+        .ok()
+        .flatten();
 
     match kind.as_str() {
         "string" => {
@@ -224,6 +279,12 @@ pub async fn redis_key(state: State<'_, RedisState>, id: String, key: String) ->
                     vec![id, fields.chunks(2).map(|c| format!("{}={}", c[0], c.get(1).cloned().unwrap_or_default())).collect::<Vec<_>>().join("  ")]
                 })
                 .collect();
+        }
+        "ReJSON-RL" => {
+            // RedisJSON: lấy cả tài liệu (UI hiện dạng cây, chỉ xem).
+            let text: Option<String> = redis::cmd("JSON.GET").arg(&key).query_async(&mut conn).await.map_err(err)?;
+            d.size = text.as_ref().map(|t| t.len() as i64).unwrap_or(0);
+            d.text = text;
         }
         "none" => return Err(format!("Key không tồn tại: {key}")),
         other => {
@@ -376,5 +437,15 @@ mod tests {
         assert_eq!(url(&cfg), "rediss://:p%40ss%20w%2Frd@10.0.0.5:6380/2");
         let plain = RedisConfig { host: String::new(), port: None, password: String::new(), db: None, tls: false };
         assert_eq!(url(&plain), "redis://127.0.0.1:6379/0");
+    }
+
+    #[test]
+    fn tach_type_pttl_tu_pipeline() {
+        use redis::Value as V;
+        let vals = vec![V::SimpleString("hash".into()), V::Int(-1), V::SimpleString("string".into()), V::Int(5000)];
+        let (t, l) = split_meta(&vals, 2);
+        assert_eq!(t, vec!["hash", "string"]);
+        assert_eq!(l, vec![-1, 5000]);
+        assert_eq!(split_meta(&vals, 3), (vec![], vec![]));
     }
 }

@@ -34,11 +34,15 @@ export const scenes = [
         redis_get_password: () => "",
         redis_databases: () => 16,
         redis_dbsize: () => 1284,
-        redis_scan: () => ({ cursor: 0, keys }),
+        redis_scan: () => ({
+          cursor: 0, keys,
+          types: keys.map((k) => k.startsWith("user:") && !k.endsWith("settings") ? "hash" : k === "queue:emails" ? "list" : k.startsWith("leaderboard") ? "zset" : k.startsWith("rate:") ? "string" : "string"),
+          ttls: keys.map((k) => k.startsWith("session:") ? 3_542_000 : k.startsWith("cache:") ? 86_400_000 * 2 : k.startsWith("rate:") ? 42_000 : -1),
+        }),
         redis_key: ({ key }) => key.startsWith("user:") && !key.endsWith("settings")
-          ? { key, kind: "hash", ttl: -1, size: 6, columns: ["field", "value"], text: null,
+          ? { key, kind: "hash", ttl: -1, size: 6, mem: 184, columns: ["field", "value"], text: null,
               rows: [["id", "1001"], ["name", "Alex Morgan"], ["email", "alex@example.com"], ["plan", "pro"], ["createdAt", "2025-03-11T08:00:00Z"], ["lastLogin", "2026-12-15T07:42:19Z"]] }
-          : { key, kind: "string", ttl: 3542, size: 1, columns: [], rows: [], text: JSON.stringify(product) },
+          : { key, kind: "string", ttl: 172800, size: JSON.stringify(product).length, mem: 480, columns: [], rows: [], text: JSON.stringify(product) },
       };
     },
     run: `
@@ -51,7 +55,7 @@ export const scenes = [
       click(byText(".rkey-folder", "user"));
       await sleep(150);
       click(await until(() => $('.rkey[data-key="cache:product:1042"]')));
-      await until(() => $(".kind-badge"));
+      await until(() => $(".rvkey"));
     `,
   },
 ];

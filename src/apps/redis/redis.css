@@ -19,15 +19,6 @@
 
 .rkey-count { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
 
-.kind-badge {
-  font-size: 10px; font-weight: 600; padding: 0 6px; border-radius: 2em;
-  border: 1px solid currentColor; opacity: .9;
-}
-
-.rstring { flex: 1; display: flex; flex-direction: column; min-height: 0; gap: 6px; padding: 6px 10px; }
-
-.rstring .toolbar { flex: 0 0 auto; }
-
 .rinfo { font-size: 12px; white-space: pre; }
 
 /* Redis: hàng thư mục có mũi tên + icon thư mục. */
@@ -35,8 +26,76 @@
 
 .rkey-caret svg.lucide { width: 13px; height: 13px; }
 
-.rstring .json-view { flex: 1; min-height: 0; }
-
 .rjson-bad { color: var(--danger); display: inline-flex; align-items: center; gap: 4px; }
 
 .rkey-empty { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+
+/* ── Thanh công cụ: chọn db · MỘT ô tìm key (gõ = lọc, Enter = SCAN) · icon INFO / Thêm key / ⋯ ── */
+.rtoolbar { flex: 0 0 auto; }
+.rsearch {
+  display: flex; align-items: center; gap: 6px; min-width: 0; height: 28px; padding: 0 8px;
+  background: var(--bg-1); border: 1px solid var(--line); border-radius: 3px; color: var(--muted); cursor: text;
+}
+.rsearch:focus-within { border-color: var(--accent); }
+.rsearch input { flex: 1; min-width: 60px; border: none; background: none; padding: 0; color: var(--fg); }
+.rsearch input:focus { border: none; }
+.rsearch-hint { flex: 0 1 auto; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rtool { padding: 0; width: 28px; height: 28px; }
+.rtool.on { color: var(--accent); border-color: var(--accent); }
+
+/* ── Chip lọc kiểu + nhãn kiểu màu trên hàng key / khung giá trị ── */
+.rtype, .rchip { --k: var(--muted); }
+.k-string { --k: var(--ok); }
+.k-hash { --k: var(--accent); }
+.k-list { --k: var(--warn); }
+.k-set { --k: var(--k-set); }
+.k-zset { --k: var(--k-zset); }
+.k-stream { --k: var(--k-stream); }
+.k-json { --k: var(--k-zset); }
+
+.rchips { gap: 6px; padding: 5px 8px; }
+/* Chip không xuống dòng (VI dài hơn EN) — cuộn ngang, nút cây/danh sách luôn ở cuối. */
+.rchip-list { flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.rchip-list::-webkit-scrollbar { display: none; }
+.rchip { flex: 0 0 auto; }
+.rchip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; height: 22px; border-radius: 2em;
+  font-size: 11px; font-weight: 500; color: var(--muted); background: none;
+}
+.rchip:hover { color: var(--fg); }
+.rchip.on { color: var(--fg); border-color: var(--k); background: color-mix(in srgb, var(--k) 16%, transparent); }
+.rchip:not([class*=" k-"]).on { --k: var(--accent); }
+.rchip-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--k); }
+
+.rtype {
+  flex: 0 0 auto; font-size: 10px; line-height: 14px; padding: 0 6px; border-radius: 2em; font-weight: 500;
+  color: var(--k); border: 1px solid color-mix(in srgb, var(--k) 60%, transparent);
+}
+.rkey .rtype { min-width: 34px; text-align: center; }
+.rkey-ttl { flex: 0 0 auto; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rkey { min-height: 24px; gap: 6px; }
+
+.rkeys-foot {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 5px 10px; font-size: 11px;
+  color: var(--muted); border-top: 1px solid var(--line);
+}
+.rkeys-foot > .ellipsis { flex: 1; min-width: 0; }
+
+/* ── Khung giá trị: tên key to, TTL sửa được, kích thước, Xoá đỏ, Sửa xanh ── */
+.rvalue { min-width: 0; }
+.rvhead { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.rvhead-row { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.rvhead-row.small { gap: 12px; row-gap: 6px; }
+.rvkey { font-size: 15px; font-weight: 600; min-width: 0; flex: 0 1 auto; }
+.rvhead .rtype { font-size: 11px; line-height: 16px; }
+.rttl { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px; border-radius: 2em; font-size: 12px; color: var(--muted); background: none; }
+.rttl:hover { color: var(--fg); }
+.rttl .rttl-pen { width: 12px; height: 12px; opacity: .7; }
+.rttl-edit { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.rttl-edit input { width: 110px; height: 24px; padding: 0 6px; }
+.rttl-edit button { height: 24px; padding: 0 8px; font-size: 12px; }
+.rvalue-empty { flex: 1; display: grid; place-items: center; padding: 20px; }
+.rvalue .json-tree.rjson { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px; }
+.rvalue .json-view.rjson { flex: 1; min-height: 0; }
+.rvalue-text { min-height: 0; }
+.radd-value { min-height: 90px; resize: vertical; }
