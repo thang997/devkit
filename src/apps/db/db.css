@@ -6,10 +6,37 @@
 /* Toolbar app DB nhiều nút → cho xuống dòng thay vì đè lên nhau khi cửa sổ hẹp. */
 .db-toolbar { flex-wrap: wrap; row-gap: 6px; }
 
-.db-toolbar > button, .db-toolbar > label, .db-toolbar > .picker, .db-toolbar > .db-active { flex: 0 0 auto; white-space: nowrap; }
+.db-toolbar > button, .db-toolbar > label, .db-toolbar > .picker { flex: 0 0 auto; white-space: nowrap; }
 
-/* Picker "database đang chạy query" trên toolbar app DB. */
-.db-active { display: inline-flex; margin-left: 8px; }
+/* Breadcrumb đầu vùng query: kết nối › database đang chạy query (Picker) · Queries. Tên kết nối co lại (…) khi hẹp. */
+.db-crumb { display: flex; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; }
+.db-crumb-conn { flex: 0 1 auto; min-width: 40px; font-weight: 600; color: var(--fg); }
+.db-crumb-sep { flex: 0 0 auto; color: var(--muted); }
+.db-crumb > .picker, .db-crumb > .db-active { flex: 0 0 auto; }
+.db-crumb > .picker { margin-left: 6px; }
+/* Picker "database đang chạy query". */
+.db-active { display: inline-flex; }
+/* Gợi ý phím trong nút Run. */
+.db-kbd { font-size: 10px; font-weight: 400; opacity: .75; }
+/* Đang đặt giới hạn thời gian câu lệnh → nhãn nhỏ cạnh nút Lưu (bấm để sửa). */
+.db-timeout-badge { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--muted); }
+.db-timeout-badge svg.lucide { width: 13px; height: 13px; }
+
+/* Thanh tab query (nhiều ô SQL trong một kết nối) — dính sát ô soạn bên dưới (bù gap của .view). */
+.db-qtabs { flex: 0 0 auto; gap: 0; padding: 0 4px; margin-bottom: -8px; overflow-x: auto; overflow-y: hidden; }
+.db-qtab { display: inline-flex; align-items: center; max-width: 220px; min-width: 0; flex: 0 0 auto; }
+.db-qtab.on { box-shadow: inset 0 -2px var(--tab-marker); }
+.subtabs .db-qtab > button[role="tab"] { display: inline-flex; align-items: center; gap: 5px; min-width: 0; padding: 5px 2px 5px 10px; box-shadow: none; }
+.subtabs .db-qtab.on > button[role="tab"] { color: var(--fg); }
+.db-qtab-x { visibility: hidden; }
+.db-qtab:hover .db-qtab-x, .db-qtab.on .db-qtab-x, .db-qtab:focus-within .db-qtab-x { visibility: visible; }
+.db-qtab-x svg.lucide { width: 12px; height: 12px; }
+.db-qtab-rename { width: 150px; margin: 3px 4px; }
+
+/* Kết quả theo tab query: chồng lên nhau, tab ẩn content-visibility (giữ trạng thái, không tính layout lại). */
+.db-qres-stack { position: relative; flex: 1; min-height: 0; }
+.db-qres { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.db-qres.off { content-visibility: hidden; visibility: hidden; pointer-events: none; }
 
 /* ── App Database ────────────────────────────── */
 .db-session { display: flex; height: 100%; }
@@ -293,10 +320,42 @@ body.er-dragging, body.er-dragging * { cursor: grabbing !important; user-select:
 
 /* Bảng kết quả lớn: cô lập bố cục — đổi cỡ khung (kéo thanh ngăn, đổi cỡ cửa sổ) không bắt trình duyệt đo lại
    kích thước nội tại của cả bảng (min-content của flex item) mỗi khung hình. Khung cuộn vẫn giãn theo flex. */
-.result-pane > .grid-wrap { contain: strict; }
+.grid-body { flex: 1; min-height: 0; display: flex; }
+.grid-body > .grid-wrap { flex: 1; min-width: 0; contain: strict; }
 
 .grid-pad td { padding: 0 !important; border: 0 !important; background: none !important; }
 
 .grid tbody tr.grid-pad:hover { background: none; }
 /* Thanh kéo ngay dưới ô SQL: bù bớt gap 8px của .view để không thành khoảng trống dày. */
 .sql-hl + .splitter.y { margin: -4px 0; }
+
+/* Thanh trên lưới kết quả: số dòng · ms · lọc nhanh · (sửa được: bảng X) · Copy · Xuất CSV · Chi tiết dòng */
+.result-bar { white-space: nowrap; }
+.grid-count { padding: 0 7px; border: 1px solid var(--line); border-radius: 2em; color: var(--fg); }
+.grid-filter { position: relative; display: inline-flex; align-items: center; flex: 0 1 230px; min-width: 110px; margin-left: 4px; }
+.grid-filter > svg.lucide { position: absolute; left: 6px; width: 12px; height: 12px; color: var(--muted); pointer-events: none; }
+.grid-filter > input { width: 100%; padding: 2px 22px; font-size: 12px; font-weight: 400; }
+.grid-filter > .icon-btn { position: absolute; right: 1px; }
+.grid-filter > .icon-btn svg.lucide { width: 12px; height: 12px; }
+.result-bar .grid-hint { display: inline-flex; align-items: center; gap: 4px; min-width: 0; flex: 0 1 auto; margin-left: 0; }
+.grid-hint-table { color: var(--fg); }
+.grid-pad td.grid-filter-none { padding: 14px !important; color: var(--muted); text-align: center; font-style: italic; }
+
+/* Lưới kết quả: số căn phải, dòng đang chọn tô nhẹ. */
+.result-pane .grid td.num, .result-pane .grid th.num { text-align: right; }
+.result-pane .grid tr.sel-row td:not(.edited) { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+
+/* Khung "Chi tiết dòng" bên phải lưới. */
+.row-detail { flex: 0 0 auto; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); border-left: 1px solid var(--line); }
+.row-detail-head { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; font-size: 12px; border-bottom: 1px solid var(--line); background: var(--bg-2); }
+.row-detail-list { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 2px 0; font-size: 12px; }
+.row-detail-item { display: grid; grid-template-columns: minmax(64px, 36%) 1fr auto; gap: 8px; align-items: start; padding: 3px 4px 3px 10px; border-bottom: 1px dashed var(--line-muted); }
+.row-detail-item dt { color: var(--muted); min-width: 0; }
+.row-detail-item dd { margin: 0; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.row-detail-item dd.null { color: var(--muted); font-style: italic; }
+.row-detail-item.json { grid-template-columns: 1fr auto; }
+.row-detail-item.json dd { grid-column: 1 / -1; grid-row: 2; }
+.row-detail-copy { visibility: hidden; }
+.row-detail-item:hover .row-detail-copy, .row-detail-item:focus-within .row-detail-copy { visibility: visible; }
+.row-detail-copy svg.lucide { width: 12px; height: 12px; }
+.row-detail-none { padding: 12px 10px; font-size: 12px; }

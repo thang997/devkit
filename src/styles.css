@@ -398,9 +398,6 @@ kbd {
 .form label input, .form label select { color: var(--fg); font-size: 13px; font-weight: 400; }
 .form label.check { flex-direction: row; align-items: center; gap: 6px; }
 .form-row { display: flex; gap: 8px; }
-.db-timeout { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); }
-.db-timeout input { width: 44px; background: var(--bg-1); border: 1px solid var(--line); border-radius: 3px; padding: 2px 4px; color: var(--fg); font-size: 12px; }
-.db-timeout input:focus { border-color: var(--primary); outline: none; }
 /* Màn hình đang kết nối (ẩn form mật khẩu, chỉ spinner xoay kiểu Navicat). */
 .db-connecting { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
 /* Vòng xoay DUY NHẤT của app (src/shell/Loading.tsx). */

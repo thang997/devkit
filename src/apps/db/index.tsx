@@ -3,7 +3,7 @@ import { Welcome } from "../../shell/Welcome";
 import "./db.css";
 import { copyText } from "../../shell/clipboard";
 import { listNav, rowKey } from "../../shell/listNav";
-import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import type { AppModule, Tab } from "../types";
@@ -11,7 +11,7 @@ import { useWorkbench } from "../../store/workbench";
 import { TabbedLayout } from "../../shell/TabbedLayout";
 import { Picker } from "../../shell/Picker";
 import { DbIcon, TableIcon } from "../../shell/icons";
-import { AlarmClock, CalendarClock, CircleCheck, CornerDownLeft, CircleSlash, Code, DatabaseZap, Eraser, FileCode, FileDown, ListOrdered, Network, Settings, Settings2, Undo2, Unplug, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, ArrowUpDown, BookMarked, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsLeft, ChevronsRight, Cog, Columns3, Copy, Database, Eye, Folder, FolderOpen, FolderInput, FolderOutput, FolderPlus, KeyRound, ListTree, Lock, Pencil, Play, Plug, Plus, RefreshCw, RotateCcw, Save, Sigma, Square, SquareFunction, Table, Timer, Trash2, X, Zap } from "lucide-react";
+import { AlarmClock, CalendarClock, CircleCheck, CornerDownLeft, CircleSlash, Code, DatabaseZap, Eraser, FileCode, FileDown, ListOrdered, Network, Settings, Settings2, Undo2, Unplug, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, ArrowUpDown, BookMarked, Braces, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsLeft, ChevronsRight, Cog, Columns3, Copy, Database, Ellipsis, Eye, Filter, Folder, FolderOpen, FolderInput, FolderOutput, FolderPlus, KeyRound, ListTree, ListX, Lock, PanelRight, Pencil, Play, Plug, Plus, RefreshCw, RotateCcw, Save, Sigma, Square, SquareFunction, Table, Timer, Trash2, X, Zap } from "lucide-react";
 import { ContextMenu, type CtxItem } from "../../shell/ContextMenu";
 import { Modal } from "../../shell/Modal";
 import { confirmDialog, dismissConfirm } from "../../shell/confirm";
@@ -27,7 +27,10 @@ import { alterColSql, alterFkSql, alterIdxSql, colChanged, fkChanged, filterType
 import { Combo, type ComboItem } from "../../shell/Combo";
 import { parseCreateTable } from "./mysqlSync";
 import { buildUpdates, countSql, isPageable, pagedSql, parseSourceTable, quoteIdent, sortRows, stripSql, type GridDriver, type GridEdits, type GridSort } from "./gridEdit";
-import { t, useT } from "../../store/lang";
+import { rich, t, useT } from "../../store/lang";
+import { JsonTree } from "../../shell/JsonTree";
+import { filterRowIdx, numericMask, parseJsonCell, toCsv } from "./gridView";
+import { loadQTabs, newQTabId, nextQueryName, storeQTabs, type QTab, type QTabsState } from "./queryTabs";
 import { lazy, Suspense } from "react";
 // Sơ đồ ER tải lười (chỉ khi mở) để không làm nặng chunk app DB.
 const ErDiagram = lazy(() => import("./ErDiagram").then((m) => ({ default: m.ErDiagram })));
@@ -420,7 +423,9 @@ function Sidebar() {
       )}
       <span className={`env-tag ${c.env}`}>{c.env.toUpperCase()}</span>
       <span className="muted small">{DRIVERS[c.driver].name.split(" ")[0]}</span>
-      <button className="icon-btn small" title={tr("db.edit")} onClick={(e) => { e.stopPropagation(); openForm(c.id); }}><Pencil /></button>
+      <span className="row-actions">
+        <button className="icon-btn small" title={tr("db.edit")} onClick={(e) => { e.stopPropagation(); openForm(c.id); }}><Pencil /></button>
+      </span>
     </div>
   );
 
@@ -710,8 +715,12 @@ interface SessApi {
 
 /** Ô soạn SQL + popup gợi ý. Giữ state văn bản riêng → gõ phím chỉ vẽ lại phần này, không vẽ lại cả phiên
  *  (cây bảng, toolbar, kết quả, khung thông tin). */
-const SqlEditor = memo(function SqlEditor({ api, textRef, src, onRun, onSave, onEmptyChange }: {
+const SqlEditor = memo(function SqlEditor({ api, textRef, src, initial, onChange, onRun, onSave, onEmptyChange }: {
   api: RefObject<SqlApi | null>;
+  /** Nội dung lúc mở (mỗi tab query một SqlEditor, key = id tab). */
+  initial: string;
+  /** Mỗi lần nội dung đổi (gõ, chọn gợi ý, nạp query) — Session lưu theo tab, không vẽ lại. */
+  onChange: (v: string) => void;
   textRef: RefObject<HTMLTextAreaElement | null>;
   src: SugSrc;
   onRun: () => void;
@@ -719,17 +728,21 @@ const SqlEditor = memo(function SqlEditor({ api, textRef, src, onRun, onSave, on
   onEmptyChange: (empty: boolean) => void;
 }) {
   const tr = useT();
-  const [sql, setSqlState] = useState("");
+  const [sql, setSqlState] = useState(initial);
   /** Chiều cao ô SQL — kéo thanh ngăn bên dưới (double-click về mặc định), nhớ theo máy. */
   const [edH, setEdH] = useSplitSize("db.sqlEditor", 150, 60, 900);
   /** Gợi ý khi gõ SQL (tên bảng / cột / database / từ khoá). */
   const [sug, setSug] = useState<{ items: Sug[]; x: number; y: number; start: number; end: number; q: string } | null>(null);
   const [sugIdx, setSugIdx] = useState(0);
-  const sqlRef = useRef("");
-  const emptyRef = useRef(true);
+  const sqlRef = useRef(initial);
+  const emptyRef = useRef(!initial.trim());
+  // Tab vừa mở: báo trạng thái trống/có chữ cho nút Lưu.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { onEmptyChange(emptyRef.current); }, []);
   const setSql = (v: string) => {
     sqlRef.current = v;
     setSqlState(v);
+    onChange(v);
     const empty = !v.trim();
     if (empty !== emptyRef.current) { emptyRef.current = empty; onEmptyChange(empty); }
   };
@@ -878,6 +891,135 @@ const SqlEditor = memo(function SqlEditor({ api, textRef, src, onRun, onSave, on
         </div>
       )}
     </>
+  );
+});
+
+/** Thao tác trên thanh tab query — object ổn định (gọi bản mới nhất của Session qua ref). */
+interface QTabApi {
+  switch: (id: string) => void;
+  add: () => void;
+  close: (id: string) => void;
+  closeOthers: (id: string) => void;
+  rename: (id: string, name: string) => void;
+}
+
+/** Thanh tab query trong một phiên kết nối: bấm = chuyển, double-click / F2 = đổi tên tại chỗ, Delete / chuột giữa /
+ *  nút X = đóng, + = tab mới, ←/→ chuyển tab. Memo: `tabs` chỉ đổi khi thêm/đóng/đổi tên (SQL gõ không nằm ở đây). */
+const QueryTabBar = memo(function QueryTabBar({ tabs, active, running, api }: {
+  tabs: QTab[]; active: string; running: string | null; api: QTabApi;
+}) {
+  const tr = useT();
+  const [editing, setEditing] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  const finish = (id: string, v: string) => { setEditing(null); api.rename(id, v); };
+  return (
+    <div
+      className="subtabs db-qtabs"
+      role="tablist"
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        if ((e.target as HTMLElement).tagName === "INPUT") return;
+        const i = tabs.findIndex((x) => x.id === active);
+        const n = tabs[(i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
+        if (!n) return;
+        e.preventDefault();
+        api.switch(n.id);
+        const bar = e.currentTarget;
+        requestAnimationFrame(() => (bar.querySelector(`[data-qtab="${n.id}"]`) as HTMLElement | null)?.focus());
+      }}
+    >
+      {tabs.map((x) => (
+        <div key={x.id} className={`db-qtab${x.id === active ? " on" : ""}`}>
+          {editing === x.id ? (
+            <input
+              autoFocus
+              className="tree-rename db-qtab-rename"
+              defaultValue={x.name}
+              onFocus={(e) => e.currentTarget.select()}
+              onBlur={(e) => finish(x.id, e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+                else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setEditing(null); }
+              }}
+            />
+          ) : (
+            <button
+              role="tab"
+              data-qtab={x.id}
+              aria-selected={x.id === active}
+              tabIndex={x.id === active ? 0 : -1}
+              className={x.id === active ? "on" : undefined}
+              title={`${x.name} — ${tr("db.queryTabHint")}`}
+              onClick={() => api.switch(x.id)}
+              onDoubleClick={() => setEditing(x.id)}
+              onMouseDown={(e) => { if (e.button === 1) { e.preventDefault(); api.close(x.id); } }}
+              onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, id: x.id }); }}
+              onKeyDown={(e) => {
+                if (e.key === "F2") { e.preventDefault(); setEditing(x.id); }
+                else if (e.key === "Delete") { e.preventDefault(); api.close(x.id); }
+              }}
+            >
+              {running === x.id && <Spinner />}
+              <span className="ellipsis">{x.name}</span>
+            </button>
+          )}
+          <button className="icon-btn db-qtab-x" tabIndex={-1} title={tr("db.closeQueryTab")} onClick={() => api.close(x.id)}><X /></button>
+        </div>
+      ))}
+      <button className="icon-btn" title={tr("db.newQueryTab")} onClick={api.add}><Plus /></button>
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          items={[
+            { id: "rename", icon: <Pencil />, label: tr("db.renameQueryTab"), action: () => setEditing(menu.id) },
+            { id: "new", icon: <Plus />, label: tr("db.newQueryTab"), action: api.add },
+            { id: "s1", sep: true },
+            { id: "close", icon: <X />, label: tr("db.closeQueryTab"), action: () => api.close(menu.id) },
+            { id: "others", icon: <ListX />, label: tr("db.closeOtherQueryTabs"), disabled: tabs.length < 2, action: () => api.closeOthers(menu.id) },
+          ]}
+        />
+      )}
+    </div>
+  );
+});
+
+const NO_RESULTS: QueryOut[] = [];
+
+/** Kết quả của MỘT tab query (memo): lỗi, khung ExecLog cho câu không trả bảng, lưới cho câu trả bảng. Tab ẩn vẫn
+ *  giữ trong DOM (`.off` = content-visibility: hidden) để quay lại còn nguyên trang / ô sửa / vị trí cuộn. */
+const QueryResults = memo(function QueryResults({ hidden, results, error, editor, pager }: {
+  hidden: boolean; results: QueryOut[]; error: string; editor: GridEditor; pager: GridPager;
+}) {
+  const tr = useT();
+  /** Tách kết quả: câu không trả bảng → ExecLog, câu trả bảng → lưới (giữ tham chiếu để ExecLog memo không vẽ lại). */
+  const { msgs, grids } = useMemo(() => {
+    const all = results.map((o, i) => ({ o, i }));
+    // Câu truy vấn (SELECT…) luôn là một kết quả dạng bảng, kể cả 0 dòng; chỉ câu ghi/DDL mới gom vào khung thông báo.
+    const isGrid = (o: QueryOut) => o.columns.length > 0 || isQueryLike(o.sql ?? "");
+    return { msgs: all.filter((x) => !isGrid(x.o)), grids: all.filter((x) => isGrid(x.o)) };
+  }, [results]);
+  return (
+    <div className={`db-qres${hidden ? " off" : ""}`} aria-hidden={hidden || undefined}>
+      {error && <div className="error-box">{error}</div>}
+      {!results.length ? (
+        !error && <ResultGrid out={null} />
+      ) : (
+        <>
+          {msgs.length > 0 && <ExecLog items={msgs} total={results.length} full={!grids.length} />}
+          {grids.length > 1 ? (
+            <div className="results-list">
+              {grids.map(({ o, i }) => (
+                <ResultGrid key={i} out={o} title={`${tr("db.result")} ${i + 1}/${results.length}`} editor={editor} pager={pager} />
+              ))}
+            </div>
+          ) : grids.length === 1 ? (
+            <ResultGrid out={grids[0].o} title={results.length > 1 ? `${tr("db.result")} ${grids[0].i + 1}/${results.length}` : undefined} editor={editor} pager={pager} />
+          ) : null}
+        </>
+      )}
+    </div>
   );
 });
 
@@ -1138,7 +1280,6 @@ function SessionBody({ tab }: { tab: Tab }) {
   const sqlApi = useRef<SqlApi | null>(null);
   /** Chỉ cần biết ô SQL có trống không (nút Lưu) — đổi khi trống ↔ có chữ, không phải mỗi phím. */
   const [sqlEmpty, setSqlEmpty] = useState(true);
-  const [results, setResults] = useState<QueryOut[]>([]);
   /** Menu chuột phải trên một bảng (thêm cột/index, copy tên…). */
   const [tblMenu, setTblMenu] = useState<{ x: number; y: number; t: TableInfo } | null>(null);
   /** Modal ALTER TABLE / CREATE INDEX. */
@@ -1167,8 +1308,42 @@ function SessionBody({ tab }: { tab: Tab }) {
   const connId = String(tab.payload.connId);
   const savedAll = useSavedQueries();
   const savedQueries = useMemo(() => savedAll.filter((q) => q.connId === connId).sort((a, b) => a.name.localeCompare(b.name)), [savedAll, connId]);
-  /** Tên query đang mở trong editor (để nút Lưu điền sẵn + biết đang sửa cái nào). */
-  const [curQueryName, setCurQueryName] = useState("");
+  /** Tab query của phiên (mỗi tab một ô SQL + kết quả riêng), lưu localStorage theo kết nối. */
+  const [qtabs, setQtabs] = useState<QTabsState>(() => loadQTabs(connId, t("db.queryTabBase")));
+  const qtabsRef = useRef(qtabs);
+  qtabsRef.current = qtabs;
+  const activeQ = qtabs.active;
+  const curTab = qtabs.tabs.find((x) => x.id === activeQ) ?? qtabs.tabs[0];
+  /** Tên query đã lưu đang mở ở tab hiện tại (để nút Lưu điền sẵn + Ctrl+S ghi đè đúng query). */
+  const curQueryName = curTab?.saved ?? "";
+  /** SQL mới nhất của từng tab — ô soạn báo qua onChange (không vẽ lại Session mỗi phím), ghi localStorage trễ 400ms. */
+  const sqlByTab = useRef<Map<string, string>>(null as unknown as Map<string, string>);
+  if (!sqlByTab.current) sqlByTab.current = new Map(qtabs.tabs.map((x) => [x.id, x.sql]));
+  const persistTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const persistQTabs = useCallback(() => {
+    clearTimeout(persistTimer.current);
+    persistTimer.current = undefined;
+    const st = qtabsRef.current;
+    storeQTabs(connId, { ...st, tabs: st.tabs.map((x) => ({ ...x, sql: sqlByTab.current.get(x.id) ?? x.sql })) });
+  }, [connId]);
+  const schedulePersist = useCallback(() => {
+    clearTimeout(persistTimer.current);
+    persistTimer.current = setTimeout(persistQTabs, 400);
+  }, [persistQTabs]);
+  useEffect(() => { schedulePersist(); }, [qtabs, schedulePersist]);
+  // Đóng tab kết nối / cửa sổ → ghi ngay phần còn chờ.
+  useEffect(() => () => { if (persistTimer.current !== undefined) persistQTabs(); }, [persistQTabs]);
+  const onSqlChange = useCallback((v: string) => { sqlByTab.current.set(qtabsRef.current.active, v); schedulePersist(); }, [schedulePersist]);
+  /** Kết quả + lỗi theo từng tab query. */
+  const [qres, setQres] = useState<Record<string, { results: QueryOut[]; error: string }>>({});
+  const setResultsFor = (id: string, r: QueryOut[]) => setQres((m) => ({ ...m, [id]: { results: r, error: m[id]?.error ?? "" } }));
+  const setErrorFor = (id: string, e: string) => setQres((m) => ({ ...m, [id]: { results: m[id]?.results ?? NO_RESULTS, error: e } }));
+  /** Không chỉ rõ tab → tab đang mở (lỗi nạp cây, routine, dump…). */
+  const setError = (e: string) => setErrorFor(qtabsRef.current.active, e);
+  const error = qres[activeQ]?.error ?? "";
+  /** Menu "⋯" trên toolbar + modal đặt giới hạn thời gian câu lệnh. */
+  const [moreMenu, setMoreMenu] = useState<{ x: number; y: number } | null>(null);
+  const [timeoutEdit, setTimeoutEdit] = useState<string | null>(null);
   /** Vừa lưu đè bằng Ctrl+S → nút Lưu hiện "Đã lưu" một lúc. */
   const [savedFlash, setSavedFlash] = useState(false);
   const savedFlashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -1186,8 +1361,9 @@ function SessionBody({ tab }: { tab: Tab }) {
   const [routineModal, setRoutineModal] = useState<{ db: string; name: string; kind: RoutineKind; mode: "new" | "edit"; sql: string; dropFirst?: string } | null>(null);
   /** Modal Event kiểu Navicat (form cấu hình lịch) — chỉ MySQL; có init = sửa event cũ. */
   const [eventModal, setEventModal] = useState<{ db: string; mode: "new" | "edit"; init?: EventInit } | null>(null);
-  const [error, setError] = useState("");
-  const [running, setRunning] = useState(false);
+  /** Tab query đang chạy câu lệnh (mỗi kết nối chạy một câu một lúc); null = rảnh. */
+  const [runningTab, setRunningTab] = useState<string | null>(null);
+  const running = runningTab !== null;
   /** Id của query đang chạy (để nút Cancel gọi db_cancel). */
   const runId = useRef<string | null>(null);
   /** Giới hạn thời gian mỗi câu lệnh (giây); 0 = không giới hạn. Nhớ trong localStorage. */
@@ -1204,13 +1380,6 @@ function SessionBody({ tab }: { tab: Tab }) {
     cols: Object.values(colsByDb).flat(),
     dbs,
   }), [tablesByDb, colsByDb, dbs]);
-  /** Tách kết quả: câu không trả bảng → ExecLog, câu trả bảng → lưới (giữ tham chiếu để ExecLog memo không vẽ lại). */
-  const resultParts = useMemo(() => {
-    const all = results.map((o, i) => ({ o, i }));
-    // Câu truy vấn (SELECT…) luôn là một kết quả dạng bảng, kể cả 0 dòng; chỉ câu ghi/DDL mới gom vào khung thông báo.
-    const isGrid = (o: QueryOut) => o.columns.length > 0 || isQueryLike(o.sql ?? "");
-    return { msgs: all.filter((x) => !isGrid(x.o)), grids: all.filter((x) => isGrid(x.o)) };
-  }, [results]);
   /** Callback ổn định cho các con memo (cây bảng, ô soạn, khung thông tin): luôn gọi bản mới nhất qua ref. */
   const sessImpl = useRef<SessApi | null>(null);
   const sessApi = useMemo<SessApi>(() => ({
@@ -1230,6 +1399,14 @@ function SessionBody({ tab }: { tab: Tab }) {
     newRoutine: (db, k) => sessImpl.current!.newRoutine(db, k),
   }), []);
   const closeInfo = useCallback(() => setSelTable(null), []);
+  const qtabImpl = useRef<QTabApi | null>(null);
+  const qtabApi = useMemo<QTabApi>(() => ({
+    switch: (id) => qtabImpl.current!.switch(id),
+    add: () => qtabImpl.current!.add(),
+    close: (id) => qtabImpl.current!.close(id),
+    closeOthers: (id) => qtabImpl.current!.closeOthers(id),
+    rename: (id, n) => qtabImpl.current!.rename(id, n),
+  }), []);
 
   // Đóng tab → HUỶ lượt nối đang chạy (Rust dừng probe/bắt tay ngay, không chờ hết 5s), đóng tunnel vừa mở,
   // rồi đóng kết nối + SSH tunnel phía Rust. Chờ một nhịp: StrictMode (dev) chạy cleanup giả rồi mount lại ngay
@@ -1451,7 +1628,7 @@ function SessionBody({ tab }: { tab: Tab }) {
         // Không có schema trong câu SELECT → để UPDATE không qualify; chạy cùng schema (activeSchema) như lúc SELECT.
         const tableRef = src.schema ? `${quoteIdent(src.schema, d)}.${quoteIdent(src.table, d)}` : quoteIdent(src.table, d);
         const target: EditTarget = pkCols.length
-          ? { ok: true, tableRef, pkCols, tableCols: new Set(cols.map((c) => c[0])) }
+          ? { ok: true, tableRef, table: src.table, pkCols, tableCols: new Set(cols.map((c) => c[0])) }
           : { ok: false, reason: tr("db.roNoPk") };
         editTargets.current.set(key, target);
         return target;
@@ -1510,13 +1687,22 @@ function SessionBody({ tab }: { tab: Tab }) {
     setDefaultSize: (n) => gridPagerImpl.current!.setDefaultSize(n),
   }), []);
   /** Ô đang sửa chưa lưu của từng lưới kết quả → chạy câu mới / mở bảng khác thì hỏi trước (trước đây mất không báo). */
-  const dirtyGrids = useRef(new Map<object, number>());
-  const gridEditor = useMemo<GridEditor>(() => ({
-    get driver() { return gridEditorImpl.current!.driver; },
-    resolve: (sql) => gridEditorImpl.current!.resolve(sql),
-    save: (stmts) => gridEditorImpl.current!.save(stmts),
-    dirty: (key, n) => { if (n > 0) dirtyGrids.current.set(key, n); else dirtyGrids.current.delete(key); },
-  }), []);
+  const dirtyGrids = useRef(new Map<object, { n: number; tab: string }>());
+  /** Mỗi tab query một GridEditor ổn định (cùng logic, khác `dirty` ghi theo tab) → chạy câu ở tab này chỉ hỏi về ô sửa của tab này. */
+  const gridEditors = useRef(new Map<string, GridEditor>());
+  const editorFor = (tabId: string): GridEditor => {
+    let ed = gridEditors.current.get(tabId);
+    if (!ed) {
+      ed = {
+        get driver() { return gridEditorImpl.current!.driver; },
+        resolve: (sql) => gridEditorImpl.current!.resolve(sql),
+        save: (stmts) => gridEditorImpl.current!.save(stmts),
+        dirty: (key, n) => { if (n > 0) dirtyGrids.current.set(key, { n, tab: tabId }); else dirtyGrids.current.delete(key); },
+      };
+      gridEditors.current.set(tabId, ed);
+    }
+    return ed;
+  };
 
   /** Database/schema đang chọn để chạy query → gửi kèm tham số `schema` cho db_query. Backend dùng pool
    *  có database/search_path đặt sẵn lúc kết nối — KHÔNG ghép "USE x;" vào câu (ProxySQL từ chối, lỗi 1148). */
@@ -1525,10 +1711,13 @@ function SessionBody({ tab }: { tab: Tab }) {
 
   const exec = async (text: string, confirmed = false) => {
     if (!dbId || !text.trim()) return;
-    const pendingEdits = [...dirtyGrids.current.values()].reduce((a, b) => a + b, 0);
+    // Kết quả vào đúng tab bắt đầu chạy (người dùng chuyển tab giữa chừng vẫn không lẫn).
+    const tid = qtabsRef.current.active;
+    const mine = [...dirtyGrids.current.entries()].filter(([, v]) => v.tab === tid);
+    const pendingEdits = mine.reduce((a, [, v]) => a + v.n, 0);
     if (pendingEdits && !confirmed) {
       if (!(await confirmDialog({ message: tr("db.discardGridEditsConfirm", { n: pendingEdits }), confirmLabel: tr("db.discardAndRun") }))) return;
-      dirtyGrids.current.clear();
+      for (const [k] of mine) dirtyGrids.current.delete(k);
     }
     // PROD + câu ghi → hỏi bằng confirmDialog dùng chung (quy tắc Red Means Danger: hỏi xác nhận không dùng khung đỏ báo lỗi).
     if (conn.env === "prod" && !confirmed && isWrite(text)) {
@@ -1538,11 +1727,11 @@ function SessionBody({ tab }: { tab: Tab }) {
 ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
       if (!ok) return;
     }
-    setRunning(true);
-    setError("");
+    setRunningTab(tid);
+    setErrorFor(tid, "");
     const stmts = splitStatements(text);
-    if (!stmts.length) { setRunning(false); return; }
-    setResults([]);
+    if (!stmts.length) { setRunningTab(null); return; }
+    setResultsFor(tid, []);
     // Chạy lần lượt từng câu, giữ mọi kết quả (như Navicat). Câu lỗi → dừng, vẫn hiện các kết quả trước đó.
     const outs: QueryOut[] = [];
     let ddl = false;
@@ -1563,18 +1752,18 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
           ...(cassPage ? { pageSize, pageState: null } : {}),
         });
         outs.push(cassPage ? withCassPaging(out, stmts[i], 0, pageSize, [null]) : pageable ? withPaging(out, stmts[i], 0, pageSize) : { ...out, sql: stmts[i] });
-        setResults([...outs]); // cập nhật dần để thấy từng bảng khi chạy nhiều câu
+        setResultsFor(tid, [...outs]); // cập nhật dần để thấy từng bảng khi chạy nhiều câu
         if (isDdl(stmts[i])) { ddl = true; editTargets.current.clear(); }
       }
     } catch (e) {
       // Báo rõ câu nào lỗi (kèm câu lệnh) khi chạy nhiều câu.
       const idx = outs.length; // số câu đã chạy thành công = chỉ số câu lỗi
       const where = stmts.length > 1 ? tr("db.statementFailed", { p: idx + 1, stmtsLength: stmts.length, p2: stmts[idx] }) : "";
-      setError(where + errText(e));
+      setErrorFor(tid, where + errText(e));
     } finally {
       runId.current = null;
       if (ddl) for (const db of expanded) void loadTables(dbId, db);
-      setRunning(false);
+      setRunningTab(null);
     }
   };
 
@@ -1615,6 +1804,76 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
     void exec(stmts.map((s) => (/^\s*explain\b/i.test(s) ? s : `EXPLAIN ${s}`)).join(";\n"));
   };
 
+  /* ── Tab query ── */
+  const addQTab = (sql = "", saved?: string) => {
+    const cur = qtabsRef.current;
+    const id = newQTabId();
+    sqlByTab.current.set(id, sql);
+    const name = saved ?? nextQueryName(cur.tabs, t("db.queryTabBase"));
+    setQtabs({ tabs: [...cur.tabs, { id, name, sql, ...(saved ? { saved } : {}) }], active: id });
+  };
+  const switchQTab = (id: string) => setQtabs((cur) => (cur.active === id || !cur.tabs.some((x) => x.id === id) ? cur : { ...cur, active: id }));
+  const renameQTab = (id: string, name: string) => {
+    const n = name.trim();
+    if (n) setQtabs((cur) => ({ ...cur, tabs: cur.tabs.map((x) => (x.id === id ? { ...x, name: n } : x)) }));
+  };
+  /** Đóng tab query: SQL chưa lưu thành query (hoặc khác bản đã lưu) → hỏi trước. Đóng tab cuối → còn một tab trống. */
+  const closeQTab = async (id: string) => {
+    const tb = qtabsRef.current.tabs.find((x) => x.id === id);
+    if (!tb) return false;
+    const sql = sqlByTab.current.get(id) ?? "";
+    const savedSql = tb.saved ? savedQueries.find((q) => q.name === tb.saved)?.sql : undefined;
+    if (sql.trim() && sql !== savedSql) {
+      const ok = await confirmDialog({ message: tr("db.closeQueryTabUnsaved", { name: tb.name }), confirmLabel: tr("db.closeQueryTabConfirm"), icon: <X /> });
+      if (!ok) return false;
+    }
+    if (runningTab === id) cancelRun();
+    for (const [k, v] of dirtyGrids.current) if (v.tab === id) dirtyGrids.current.delete(k);
+    gridEditors.current.delete(id);
+    sqlByTab.current.delete(id);
+    setQres((m) => { const n = { ...m }; delete n[id]; return n; });
+    const cur = qtabsRef.current;
+    const i = cur.tabs.findIndex((x) => x.id === id);
+    let tabs = cur.tabs.filter((x) => x.id !== id);
+    if (!tabs.length) {
+      const nid = newQTabId();
+      sqlByTab.current.set(nid, "");
+      tabs = [{ id: nid, name: nextQueryName([], t("db.queryTabBase")), sql: "" }];
+    }
+    const next = { tabs, active: cur.active === id ? tabs[Math.min(i, tabs.length - 1)].id : cur.active };
+    qtabsRef.current = next;
+    setQtabs(next);
+    return true;
+  };
+  const closeOtherQTabs = async (keep: string) => {
+    for (const x of qtabsRef.current.tabs) if (x.id !== keep && !(await closeQTab(x.id))) return;
+  };
+  /** Tab hiện tại vừa lưu thành query `name` → tab mang tên đó. */
+  const setTabSaved = (name: string) =>
+    setQtabs((cur) => ({ ...cur, tabs: cur.tabs.map((x) => (x.id === cur.active ? { ...x, name, saved: name } : x)) }));
+  /** Query đã lưu bị đổi tên (next) / xoá (null) → cập nhật các tab đang mở nó. */
+  const renameSavedInTabs = (old: string, next: string | null) =>
+    setQtabs((cur) => ({
+      ...cur,
+      tabs: cur.tabs.map((x): QTab => {
+        if (x.saved !== old) return x;
+        if (next) return { ...x, saved: next, name: x.name === old ? next : x.name };
+        return { id: x.id, name: x.name, sql: x.sql };
+      }),
+    }));
+  /** Mở query đã lưu: đã có tab mở nó → chuyển sang; tab hiện tại trống → nạp vào đó; không thì mở tab mới. */
+  const openSaved = (q: { name: string; sql: string }) => {
+    const cur = qtabsRef.current;
+    const ex = cur.tabs.find((x) => x.saved === q.name);
+    if (ex) { switchQTab(ex.id); return; }
+    if (!(sqlByTab.current.get(cur.active) ?? "").trim()) {
+      setSql(q.sql);
+      setTabSaved(q.name);
+      return;
+    }
+    addQTab(q.sql, q.name);
+  };
+
   const genId = () => `q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
   const bq = (s: string) => s.replace(/`/g, "``");   // escape backtick (MySQL)
   const dq = (s: string) => s.replace(/"/g, '""');   // escape double-quote (Postgres)
@@ -1627,17 +1886,18 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
       const ok = await confirmDialog({ message: tr("db.runThisRoutineDdlOnProd") });
       if (!ok) return;
     }
-    setRunning(true); setError(""); setResults([]);
+    const tid = qtabsRef.current.active;
+    setRunningTab(tid); setErrorFor(tid, ""); setResultsFor(tid, []);
     try {
       if (dropFirst) { const qid = genId(); runId.current = qid; await call("db_query", { id: dbId, sql: dropFirst, limit: 1, queryId: qid, timeoutSecs }); }
       const qid = genId(); runId.current = qid;
       const out = await call<QueryOut>("db_query", { id: dbId, sql, limit: ROW_LIMIT, queryId: qid, timeoutSecs });
-      setResults([out]);
+      setResultsFor(tid, [out]);
       setRoutineModal(null);
       if (dbIdRef.current) void loadRoutines(dbIdRef.current, db);
     } catch (e) {
-      setError(errText(e));
-    } finally { runId.current = null; setRunning(false); }
+      setErrorFor(tid, errText(e));
+    } finally { runId.current = null; setRunningTab(null); }
   };
 
   /** Mở modal "routine mới" với mẫu sẵn (đã qualify theo db → chạy được ngay). */
@@ -2010,6 +2270,27 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
     routineMenu: (r, x, y) => setRoutineMenu({ x, y, r }),
     newRoutine,
   };
+  qtabImpl.current = {
+    switch: switchQTab,
+    add: () => addQTab(),
+    close: (id) => void closeQTab(id),
+    closeOthers: (id) => void closeOtherQTabs(id),
+    rename: renameQTab,
+  };
+  const moreItems = (): CtxItem[] => [
+    ...(conn.driver !== "cassandra" ? [{ id: "sync", icon: <ArrowLeftRight />, label: tr("db.structSync"), action: () => setSyncOpen(true) }] : []),
+    { id: "timeout", icon: <Timer />, label: tr("db.timeoutMenu", { v: timeoutSecs ? `${timeoutSecs}s` : tr("db.timeoutOff") }), action: () => setTimeoutEdit(String(timeoutSecs)) },
+    { id: "s1", sep: true },
+    { id: "refresh", icon: <RefreshCw />, label: tr("db.refreshTree"), action: () => void reloadDbs() },
+    { id: "edit", icon: <Settings />, label: tr("db.editConfig"), action: () => openForm(conn.id) },
+  ];
+  const applyTimeout = () => {
+    if (timeoutEdit === null) return;
+    const v = Math.max(0, Math.floor(Number(timeoutEdit) || 0));
+    setTimeoutSecs(v);
+    localStorage.setItem("db.timeoutSecs", String(v));
+    setTimeoutEdit(null);
+  };
 
   return (
     <div
@@ -2038,53 +2319,53 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
       <Splitter axis="x" live="prev" min={160} max={480} onResize={(d) => setTablesW((w) => w + d)} onReset={() => setTablesW(220)} />
       <div className="view">
         <div className="toolbar db-toolbar">
-          {/* Mô tả kết nối co lại (cắt …) thay vì đẩy các nút xuống dòng khi khung hẹp; nó cũng thay vai trò `.grow`. */}
-          <span className="muted ellipsis" style={{ flex: "1 1 0", minWidth: 0 }} title={describe(conn)}>{describe(conn)}</span>
-          {dbs.length > 0 && conn.driver !== "sqlite" && (
-            <span className="db-active" title={tr("db.databaseUsedToRunQueriesUse")}>
-              <Picker
-                label={<><span className="tree-icon"><DbIcon /></span> {activeDb || tr("db.default")}</>}
-                items={dbs.map((d) => ({ id: d, label: d, selected: d === activeDb }))}
-                onPick={(d) => { setSelDb(d); openDb(d); }}
-                filterPlaceholder={tr("db.filterDatabases")}
-              />
-            </span>
+          {/* Breadcrumb: kết nối › database đang chạy query (đổi bằng Picker). Co lại (cắt …) khi khung hẹp. */}
+          <span className="db-crumb">
+            <span className="db-crumb-conn ellipsis" title={describe(conn)}>{conn.name}</span>
+            {dbs.length > 0 && conn.driver !== "sqlite" && (
+              <>
+                <ChevronRight className="db-crumb-sep" />
+                <span className="db-active" title={tr("db.databaseUsedToRunQueriesUse")}>
+                  <Picker
+                    label={<><span className="tree-icon"><DbIcon /></span> {activeDb || tr("db.default")}</>}
+                    items={dbs.map((d) => ({ id: d, label: d, selected: d === activeDb }))}
+                    onPick={(d) => { setSelDb(d); openDb(d); }}
+                    filterPlaceholder={tr("db.filterDatabases")}
+                  />
+                </span>
+              </>
+            )}
+            <Picker
+              label={<><BookMarked /> {tr("db.queries")}{savedQueries.length ? ` (${savedQueries.length})` : ""}</>}
+              title={tr("db.savedQueriesForThisConnectionPick")}
+              items={savedQueries.length
+                ? savedQueries.map((q) => ({ id: q.id, label: q.name, selected: q.name === curQueryName }))
+                : [{ id: "__none__", label: tr("db.noSavedQueries"), disabled: true }]}
+              onPick={(id) => { const q = savedQueries.find((x) => x.id === id); if (q) openSaved(q); }}
+              onItemContextMenu={(id, e) => { if (id === "__none__") return; setQMenu({ x: e.clientX, y: e.clientY, id }); }}
+              filterPlaceholder={tr("db.filterQueries")}
+            />
+          </span>
+          {timeoutSecs > 0 && (
+            <button className="icon-btn db-timeout-badge" title={tr("db.timeoutBadge", { s: timeoutSecs })} onClick={() => setTimeoutEdit(String(timeoutSecs))}>
+              <Timer /><span>{timeoutSecs}s</span>
+            </button>
           )}
-          <Picker
-            label={<><BookMarked /> {curQueryName || tr("db.queries")}{savedQueries.length ? ` (${savedQueries.length})` : ""}</>}
-            title={tr("db.savedQueriesForThisConnectionPick")}
-            items={savedQueries.length
-              ? savedQueries.map((q) => ({ id: q.id, label: q.name, selected: q.name === curQueryName }))
-              : [{ id: "__none__", label: tr("db.noSavedQueries"), disabled: true }]}
-            onPick={(id) => { const q = savedQueries.find((x) => x.id === id); if (q) { setSql(q.sql); setCurQueryName(q.name); } }}
-            onItemContextMenu={(id, e) => { if (id === "__none__") return; setQMenu({ x: e.clientX, y: e.clientY, id }); }}
-            filterPlaceholder={tr("db.filterQueries")}
-          />
           <button
             onClick={() => { const sql = getSql(); if (!sql.trim()) return; setSaveName(curQueryName || deriveQueryName(sql)); }}
             disabled={sqlEmpty}
             title={`${tr("db.saveCurrentSqlAsANamed")} (Ctrl+S)`}
           >{savedFlash ? <Check /> : <Save />} <Swap on={savedFlash} a={tr("db.querySaved")} b={tr("db.save")} /></button>
           {conn.driver !== "cassandra" && (
-            <button onClick={() => setSyncOpen(true)} title={tr("db.syncStructureBetweenDatabasesPickServer")}><ArrowLeftRight /> Struct sync</button>
-          )}
-          <label className="db-timeout" title={tr("db.statementTimeoutInSeconds0Unlimited")}>
-            <Timer />
-            <input
-              type="number"
-              min={0}
-              value={timeoutSecs}
-              onChange={(e) => { const v = Math.max(0, Number(e.target.value) || 0); setTimeoutSecs(v); localStorage.setItem("db.timeoutSecs", String(v)); }}
-            />s
-          </label>
-          {conn.driver !== "cassandra" && (
             <button disabled={running} onClick={runExplain} title={tr("db.showExecutionPlanOfSelectedStatement")}><ListTree /> EXPLAIN</button>
           )}
-          {running
+          {runningTab === activeQ
             ? <button className="danger" onClick={cancelRun} title={tr("db.stopTheRunningStatement")}><Square /> {tr("db.cancel2")}</button>
-            : <button className="primary" onClick={runEditor} title={tr("db.runCtrlEnterCtrlRSelect")}><Play /> {tr("db.run")}</button>}
+            : <button className="primary" disabled={running} onClick={runEditor} title={running ? tr("db.runningOtherTab") : tr("db.runHint")}><Play /> {tr("db.run")} <span className="db-kbd">Ctrl+↵</span></button>}
+          <button className="icon-btn db-more" title={tr("db.moreActions")} aria-haspopup="menu"
+            onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMoreMenu({ x: r.right - 240, y: r.bottom + 2 }); }}><Ellipsis /></button>
         </div>
-        {/* Tiến trình dump (chữ dài, chỉ hiện tạm) nằm dòng riêng để không làm thanh công cụ xuống dòng. */}
+                {/* Tiến trình dump (chữ dài, chỉ hiện tạm) nằm dòng riêng để không làm thanh công cụ xuống dòng. */}
         {dumpProgress && (
           <div className="toolbar">
             <span className="db-progress" title={dumpProgress.table}>
@@ -2093,35 +2374,31 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
             </span>
           </div>
         )}
+        <QueryTabBar tabs={qtabs.tabs} active={activeQ} running={runningTab} api={qtabApi} />
         <SqlEditor
+          key={activeQ}
           api={sqlApi}
           textRef={editor}
           src={sugSrc}
+          initial={sqlByTab.current.get(activeQ) ?? ""}
+          onChange={onSqlChange}
           onRun={sessApi.run}
           onSave={sessApi.save}
           onEmptyChange={setSqlEmpty}
         />
-        {error && <div className="error-box">{error}</div>}
-        {(() => {
-          // Câu KHÔNG trả bảng (INSERT/UPDATE/DELETE/DDL…) → gom thành MỘT danh sách dòng "n dòng bị ảnh hưởng";
-          // chỉ câu trả bảng mới có lưới kết quả riêng.
-          const { msgs, grids } = resultParts;
-          if (!results.length) return !error && <ResultGrid out={null} />;
-          return (
-            <>
-              {msgs.length > 0 && <ExecLog items={msgs} total={results.length} full={!grids.length} />}
-              {grids.length > 1 ? (
-                <div className="results-list">
-                  {grids.map(({ o, i }) => (
-                    <ResultGrid key={i} out={o} title={`${tr("db.result")} ${i + 1}/${results.length}`} editor={gridEditor} pager={gridPager} />
-                  ))}
-                </div>
-              ) : grids.length === 1 ? (
-                <ResultGrid out={grids[0].o} title={results.length > 1 ? `${tr("db.result")} ${grids[0].i + 1}/${results.length}` : undefined} editor={gridEditor} pager={gridPager} />
-              ) : null}
-            </>
-          );
-        })()}
+        {/* Kết quả của MỌI tab giữ trong DOM (trang / ô sửa / cuộn còn nguyên khi quay lại), tab ẩn dùng content-visibility. */}
+        <div className="db-qres-stack">
+          {qtabs.tabs.map((x) => (
+            <QueryResults
+              key={x.id}
+              hidden={x.id !== activeQ}
+              results={qres[x.id]?.results ?? NO_RESULTS}
+              error={qres[x.id]?.error ?? ""}
+              editor={editorFor(x.id)}
+              pager={gridPager}
+            />
+          ))}
+        </div>
       </div>
       {/* Thông tin bảng đang chọn: cột bên PHẢI (không che danh sách bảng), kéo giãn được. */}
       {selTable && dbId && (
@@ -2137,6 +2414,24 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
             />
           </div>
         </>
+      )}
+      {moreMenu && <ContextMenu x={Math.max(4, moreMenu.x)} y={moreMenu.y} items={moreItems()} onClose={() => setMoreMenu(null)} />}
+      {timeoutEdit !== null && (
+        <Modal title={<><Timer /> {tr("db.timeoutTitle")}</>} width={380} onClose={() => setTimeoutEdit(null)}>
+          <div className="form account-form">
+            <label>{tr("db.statementTimeoutInSeconds0Unlimited")}
+              <input type="number" min={0} autoFocus value={timeoutEdit}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => setTimeoutEdit(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") applyTimeout(); }} />
+            </label>
+            <div className="toolbar">
+              <span className="grow" />
+              <button onClick={() => setTimeoutEdit(null)}><X /> {tr("db.cancel")}</button>
+              <button className="primary" onClick={applyTimeout}><Check /> {tr("db.ok")}</button>
+            </div>
+          </div>
+        </Modal>
       )}
       {tblMenu && (
         <ContextMenu
@@ -2261,10 +2556,10 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
             const q = savedQueries.find((x) => x.id === qMenu.id);
             if (!q) return [];
             return [
-              { id: "load", icon: <Play />, label: tr("db.loadIntoEditor"), action: () => { setSql(q.sql); setCurQueryName(q.name); } },
+              { id: "load", icon: <Play />, label: tr("db.loadIntoEditor"), action: () => openSaved(q) },
               { id: "rename", icon: <Pencil />, label: tr("db.rename2"), action: () => setRenameQ({ id: q.id, name: q.name }) },
               { id: "s1", sep: true },
-              { id: "del", icon: <Trash2 />, label: tr("db.deleteQuery"), danger: true, action: () => void confirmDialog({ message: tr("db.deleteSavedQuery", { name: q.name }) }).then((ok) => { if (ok) { removeQuery(q.id); if (curQueryName === q.name) setCurQueryName(""); } }) },
+              { id: "del", icon: <Trash2 />, label: tr("db.deleteQuery"), danger: true, action: () => void confirmDialog({ message: tr("db.deleteSavedQuery", { name: q.name }) }).then((ok) => { if (ok) { removeQuery(q.id); renameSavedInTabs(q.name, null); } }) },
             ] as CtxItem[];
           })()}
         />
@@ -2277,7 +2572,7 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
                 autoFocus
                 value={saveName}
                 onChange={(e) => setSaveName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && saveName.trim()) { saveQuery(connId, saveName.trim(), getSql()); setCurQueryName(saveName.trim()); setSaveName(null); } }}
+                onKeyDown={(e) => { if (e.key === "Enter" && saveName.trim()) { saveQuery(connId, saveName.trim(), getSql()); setTabSaved(saveName.trim()); setSaveName(null); } }}
                 placeholder={tr("db.eGActiveUsersReport")}
               />
             </label>
@@ -2287,7 +2582,7 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
             <div className="toolbar">
               <span className="grow" />
               <button onClick={() => setSaveName(null)}><X /> {tr("db.cancel")}</button>
-              <button className="primary" disabled={!saveName.trim()} onClick={() => { saveQuery(connId, saveName.trim(), getSql()); setCurQueryName(saveName.trim()); setSaveName(null); }}><Save /> {tr("db.save")}</button>
+              <button className="primary" disabled={!saveName.trim()} onClick={() => { saveQuery(connId, saveName.trim(), getSql()); setTabSaved(saveName.trim()); setSaveName(null); }}><Save /> {tr("db.save")}</button>
             </div>
           </div>
         </Modal>
@@ -2300,13 +2595,13 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
                 autoFocus
                 value={renameQ.name}
                 onChange={(e) => setRenameQ({ ...renameQ, name: e.target.value })}
-                onKeyDown={(e) => { if (e.key === "Enter" && renameQ.name.trim()) { const old = savedQueries.find((x) => x.id === renameQ.id); renameQuery(renameQ.id, renameQ.name.trim()); if (old && curQueryName === old.name) setCurQueryName(renameQ.name.trim()); setRenameQ(null); } }}
+                onKeyDown={(e) => { if (e.key === "Enter" && renameQ.name.trim()) { const old = savedQueries.find((x) => x.id === renameQ.id); renameQuery(renameQ.id, renameQ.name.trim()); if (old) renameSavedInTabs(old.name, renameQ.name.trim()); setRenameQ(null); } }}
               />
             </label>
             <div className="toolbar">
               <span className="grow" />
               <button onClick={() => setRenameQ(null)}><X /> {tr("db.cancel")}</button>
-              <button className="primary" disabled={!renameQ.name.trim()} onClick={() => { const old = savedQueries.find((x) => x.id === renameQ.id); renameQuery(renameQ.id, renameQ.name.trim()); if (old && curQueryName === old.name) setCurQueryName(renameQ.name.trim()); setRenameQ(null); }}><Pencil /> {tr("db.rename")}</button>
+              <button className="primary" disabled={!renameQ.name.trim()} onClick={() => { const old = savedQueries.find((x) => x.id === renameQ.id); renameQuery(renameQ.id, renameQ.name.trim()); if (old) renameSavedInTabs(old.name, renameQ.name.trim()); setRenameQ(null); }}><Pencil /> {tr("db.rename")}</button>
             </div>
           </div>
         </Modal>
@@ -2363,7 +2658,7 @@ function gridColWidths(out: QueryOut): { num: number; cols: number[]; total: num
 
 /** Bảng nguồn + khoá chính của một kết quả (sửa được), hoặc lý do chỉ đọc. */
 type EditTarget =
-  | { ok: true; tableRef: string; pkCols: string[]; tableCols: Set<string> }
+  | { ok: true; tableRef: string; table: string; pkCols: string[]; tableCols: Set<string> }
   | { ok: false; reason: string };
 
 /** Session cung cấp cho lưới: xác định bảng nguồn + chạy các câu UPDATE khi Save. */
@@ -2430,7 +2725,7 @@ const ACTIVE_CELL_STYLE = { outline: "1px solid var(--accent)", outlineOffset: -
  * cột sửa được). Trước đây mỗi lần mở/đóng một ô cả nghìn dòng × cột đều vẽ lại → lag với dữ liệu nhiều.
  * Double-click / chuột phải bắt một lần ở `<tbody>` (data-r / data-c), không gắn closure cho từng ô.
  */
-const GridRow = memo(function GridRow({ row, r, num, rowEdits, editCol, activeCol, mask, api }: {
+const GridRow = memo(function GridRow({ row, r, rowEdits, editCol, activeCol, mask, numMask, api }: {
   row: (string | null)[]; r: number; num: number;
   rowEdits: Map<number, string | null> | undefined;
   /** Cột đang mở ô sửa ở dòng này (-1 = không có). */
@@ -2439,10 +2734,12 @@ const GridRow = memo(function GridRow({ row, r, num, rowEdits, editCol, activeCo
   activeCol: number;
   /** "1"/"0" theo từng cột: sửa được hay không (chuỗi → so sánh rẻ cho memo). */
   mask: string;
+  /** "1"/"0" theo từng cột: cột số → căn phải. */
+  numMask: string;
   api: { current: GridRowApi };
 }) {
   return (
-    <tr data-r={r}>
+    <tr data-r={r} className={activeCol >= 0 ? "sel-row" : undefined}>
       {row.map((orig, j) => {
         const v = rowEdits?.has(j) ? rowEdits.get(j)! : orig;
         if (j === editCol) {
@@ -2469,7 +2766,7 @@ const GridRow = memo(function GridRow({ row, r, num, rowEdits, editCol, activeCo
           <td
             key={j}
             data-c={j}
-            className={`${v === null ? "null" : "cell"}${rowEdits?.has(j) ? " edited" : ""}${mask[j] === "1" ? " editable" : ""}${j === activeCol ? " active-cell" : ""}`}
+            className={`${v === null ? "null" : "cell"}${numMask[j] === "1" ? " num" : ""}${rowEdits?.has(j) ? " edited" : ""}${mask[j] === "1" ? " editable" : ""}${j === activeCol ? " active-cell" : ""}`}
             style={j === activeCol ? ACTIVE_CELL_STYLE : undefined}
             title={v !== null && v.length > 40 ? v : undefined}
           >
@@ -2478,6 +2775,48 @@ const GridRow = memo(function GridRow({ row, r, num, rowEdits, editCol, activeCo
         );
       })}
     </tr>
+  );
+});
+
+const NO_ROWS: (string | null)[][] = [];
+
+/** Khung "Chi tiết dòng" cạnh lưới: dòng đang chọn hiện dạng cột → giá trị theo chiều dọc (chữ dài xuống dòng,
+ *  JSON vẽ bằng JsonTree dùng chung). `values` null = chưa chọn dòng nào (hoặc dòng bị bộ lọc ẩn). */
+const RowDetail = memo(function RowDetail({ width, columns, values, n, onClose }: {
+  width: number; columns: string[]; values: (string | null)[] | null; n: number; onClose: () => void;
+}) {
+  const tr = useT();
+  return (
+    <div className="row-detail" style={{ width }}>
+      <div className="row-detail-head">
+        <b>{values ? tr("db.rowDetailTitle", { n }) : tr("db.rowDetail")}</b>
+        <span className="grow" />
+        {values && (
+          <button className="icon-btn" title={tr("db.copyRowJson")}
+            onClick={() => void copyText(JSON.stringify(Object.fromEntries(columns.map((c, i) => [c, values[i]])), null, 2))}><Braces /></button>
+        )}
+        <button className="icon-btn" title={tr("db.close")} onClick={onClose}><X /></button>
+      </div>
+      {values ? (
+        <dl className="row-detail-list">
+          {columns.map((c, i) => {
+            const v = values[i];
+            const js = parseJsonCell(v);
+            return (
+              <div key={i} className={`row-detail-item${js !== undefined ? " json" : ""}`}>
+                <dt className="mono ellipsis" title={c}>{c}</dt>
+                <dd className={`mono${v === null ? " null" : ""}`}>
+                  {v === null ? "NULL" : js !== undefined ? <JsonTree value={js} openDepth={1} /> : v}
+                </dd>
+                {v !== null && <button className="icon-btn row-detail-copy" title={tr("db.copyValue")} onClick={() => void copyText(v)}><Copy /></button>}
+              </div>
+            );
+          })}
+        </dl>
+      ) : (
+        <div className="row-detail-none muted">{tr("db.rowDetailPick")}</div>
+      )}
+    </div>
   );
 });
 
@@ -2559,6 +2898,16 @@ const ResultGrid = memo(function ResultGrid({ out: initial, title, editor, pager
   editingRef.current = editing;
   /** Ô đang chọn (click / phím mũi tên). Chỉ dòng chứa ô cũ + ô mới nhận `activeCol` khác → chỉ 2 GridRow vẽ lại. */
   const [active, setActive] = useState<{ r: number; c: number } | null>(null);
+  /** Lọc nhanh phía UI trên các dòng đã tải (giữ khi chuyển trang). Deferred: gõ không chặn vẽ lưới lớn. */
+  const [filter, setFilter] = useState("");
+  const fq = useDeferredValue(filter);
+  /** Khung "Chi tiết dòng" bên phải lưới (bật/tắt nhớ localStorage, bề rộng kéo được). */
+  const [detailOn, setDetailOn] = useState(() => localStorage.getItem("db.rowDetail") === "1");
+  const [detailW, setDetailW] = useSplitSize("db.rowDetail", 300, 200, 640);
+  const rows = out ? (base.out === out ? base.rows : out.rows) : NO_ROWS;
+  /** Chỉ số (theo `rows`) các dòng khớp bộ lọc; null = không lọc. Ô sửa / ô chọn vẫn theo chỉ số gốc. */
+  const idx = useMemo(() => filterRowIdx(rows, fq), [rows, fq]);
+  const numMask = useMemo(() => (out ? numericMask(out.columns, rows) : ""), [out, rows]);
 
   useEffect(() => {
     setEdits(new Map());
@@ -2573,7 +2922,6 @@ const ResultGrid = memo(function ResultGrid({ out: initial, title, editor, pager
 
   if (!out) return <div className="pane"><div className="empty">{tr("db.resultsAppearHere")}</div></div>;
 
-  const rows = base.out === out ? base.rows : out.rows;
   const t = target.out === out ? target.t : null;
   const pkMissing = t?.ok ? t.pkCols.filter((pk) => !out.columns.includes(pk)) : [];
   const canEditAny = !!t?.ok && !pkMissing.length && !saving;
@@ -2635,16 +2983,23 @@ const ResultGrid = memo(function ResultGrid({ out: initial, title, editor, pager
       else if (left + w > el.scrollLeft + el.clientWidth) el.scrollLeft = left + w - el.clientWidth;
     }
   };
-  const moveActive = (r: number, c: number) => {
-    const nr = Math.max(0, Math.min(rows.length - 1, r));
+  /* Lọc nhanh: lưới vẽ theo VỊ TRÍ trong danh sách đã lọc (p), dữ liệu / ô sửa / ô chọn theo chỉ số gốc (r). */
+  const vn = idx ? idx.length : rows.length;
+  const rowAt = (p: number) => (idx ? idx[p] : p);
+  const posOf = (r: number) => (idx ? idx.indexOf(r) : r < rows.length ? r : -1);
+  /** Chọn ô theo vị trí hiển thị (p, c) rồi cuộn tới. */
+  const moveActive = (p: number, c: number) => {
+    const np = Math.max(0, Math.min(vn - 1, p));
     const nc = Math.max(0, Math.min(out.columns.length - 1, c));
+    const nr = rowAt(np);
     setActive((cur) => (cur && cur.r === nr && cur.c === nc ? cur : { r: nr, c: nc }));
-    scrollToCell(nr, nc);
+    scrollToCell(np, nc);
   };
   const onGridKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget || !rows.length || !out.columns.length) return;
-    const cur = active && active.r < rows.length && active.c < out.columns.length ? active : null;
-    const r = cur?.r ?? 0, c = cur?.c ?? 0;
+    if (e.target !== e.currentTarget || !vn || !out.columns.length) return;
+    const curPos = active && active.c < out.columns.length ? posOf(active.r) : -1;
+    const cur = curPos >= 0 ? active : null;
+    const r = cur?.r ?? 0, c = cur?.c ?? 0, p = Math.max(0, curPos);
     const ctrl = e.ctrlKey || e.metaKey;
     const pageRows = Math.max(1, Math.floor((wrapRef.current?.clientHeight ?? 0) / rowH.current) - 1);
     const k = e.key;
@@ -2652,14 +3007,14 @@ const ResultGrid = memo(function ResultGrid({ out: initial, title, editor, pager
     if (k === "ArrowDown" || k === "ArrowUp" || k === "ArrowLeft" || k === "ArrowRight" || k === "Home" || k === "End" || k === "PageDown" || k === "PageUp") {
       e.preventDefault();
       if (!cur) return moveActive(0, 0);
-      if (k === "ArrowDown") moveActive(ctrl ? rows.length - 1 : r + 1, c);
-      else if (k === "ArrowUp") moveActive(ctrl ? 0 : r - 1, c);
-      else if (k === "ArrowRight") moveActive(r, ctrl ? out.columns.length - 1 : c + 1);
-      else if (k === "ArrowLeft") moveActive(r, ctrl ? 0 : c - 1);
-      else if (k === "Home") moveActive(ctrl ? 0 : r, 0);
-      else if (k === "End") moveActive(ctrl ? rows.length - 1 : r, out.columns.length - 1);
-      else if (k === "PageDown") moveActive(r + pageRows, c);
-      else moveActive(r - pageRows, c);
+      if (k === "ArrowDown") moveActive(ctrl ? vn - 1 : p + 1, c);
+      else if (k === "ArrowUp") moveActive(ctrl ? 0 : p - 1, c);
+      else if (k === "ArrowRight") moveActive(p, ctrl ? out.columns.length - 1 : c + 1);
+      else if (k === "ArrowLeft") moveActive(p, ctrl ? 0 : c - 1);
+      else if (k === "Home") moveActive(ctrl ? 0 : p, 0);
+      else if (k === "End") moveActive(ctrl ? vn - 1 : p, out.columns.length - 1);
+      else if (k === "PageDown") moveActive(p + pageRows, c);
+      else moveActive(p - pageRows, c);
       return;
     }
     if (!cur) return;
@@ -2748,11 +3103,38 @@ const ResultGrid = memo(function ResultGrid({ out: initial, title, editor, pager
         : tr("db.gridRowCount", { n: out.rows.length })
     : tr("db.gridRowsAffected", { n: out.rowsAffected });
   const readOnlyReason = t && !t.ok ? t.reason : pkMissing.length ? tr("db.roPkMissing", { cols: pkMissing.join(", ") }) : "";
+  /** Dòng đang hiển thị (đã lọc) — Copy / Xuất CSV lấy đúng phần này. */
+  const shownRows = () => (idx ? idx.map((i) => rows[i]) : rows);
+  const exportCsv = async () => {
+    const data = shownRows();
+    try {
+      const path = await saveDialog({ defaultPath: `${t?.ok ? t.table : "result"}.csv`, filters: [{ name: "CSV", extensions: ["csv"] }] });
+      if (typeof path !== "string") return;
+      // BOM để Excel nhận đúng UTF-8 (chữ có dấu).
+      await invoke("write_text_file", { path, content: "﻿" + toCsv(out.columns, data) });
+      useWorkbench.getState().log(tr("db.logCsvExported", { n: data.length, path }));
+    } catch (e) {
+      setNote({ kind: "error", text: errText(e) });
+    }
+  };
+  const toggleDetail = () => setDetailOn((on) => { localStorage.setItem("db.rowDetail", on ? "0" : "1"); return !on; });
+  const detailR = active && posOf(active.r) >= 0 ? active.r : -1;
 
   return (
     <div className="pane result-pane">
-      <div className="pane-title">
-        {title && <b className="muted">{title} · </b>}{info} · {out.elapsedMs} ms
+      <div className="pane-title result-bar">
+        {title && <b className="muted">{title} · </b>}
+        <span className="grid-count">{info}</span>
+        <span className="muted">{out.elapsedMs} ms</span>
+        {out.columns.length > 0 && (
+          <label className="grid-filter" title={tr("db.filterResultsHint")}>
+            <Filter />
+            <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={tr("db.filterResults")}
+              onKeyDown={(e) => { if (e.key === "Escape" && filter) { e.preventDefault(); e.stopPropagation(); setFilter(""); } }} />
+            {filter && <button className="icon-btn" title={tr("db.clearFilter")} onClick={() => setFilter("")}><X /></button>}
+          </label>
+        )}
+        {idx && <span className="muted">{tr("db.filterCount", { n: idx.length, total: rows.length })}</span>}
         {nChanges > 0 ? (
           <>
             <span className="grid-dirty">· {tr("db.gridChanges", { n: nChanges })}</span>
@@ -2762,21 +3144,26 @@ const ResultGrid = memo(function ResultGrid({ out: initial, title, editor, pager
           </>
         ) : (
           <>
-            {canEditAny && <span className="muted grid-hint"> · <Pencil /> {tr("db.gridEditHint")}</span>}
-            {readOnlyReason && <span className="muted grid-hint" title={readOnlyReason}> · <Lock /> {tr("db.gridReadOnly", { reason: readOnlyReason })}</span>}
             <span className="grow" />
+            {canEditAny && t?.ok && <span className="muted grid-hint ellipsis" title={tr("db.gridEditHint")}><Pencil /> {rich(tr("db.editableTable"), { name: <b className="grid-hint-table">{t.table}</b> })}</span>}
+            {readOnlyReason && <span className="muted grid-hint ellipsis" title={readOnlyReason}><Lock /> {tr("db.gridReadOnly", { reason: readOnlyReason })}</span>}
           </>
         )}
         {out.columns.length > 0 && (
-          <button onClick={() => copyText(toTsv({ ...out, rows }))} title={tr("db.pasteIntoExcel")}><Copy /> {tr("db.copyTsv")}</button>
+          <>
+            <button onClick={() => copyText(toTsv({ ...out, rows: shownRows() }))} title={tr("db.pasteIntoExcel")}><Copy /> {tr("db.copyTsv")}</button>
+            <button onClick={() => void exportCsv()} title={tr("db.exportCsvHint")}><FileDown /> {tr("db.exportCsv")}</button>
+            <button className={`icon-btn${detailOn ? " on" : ""}`} aria-pressed={detailOn} title={`${tr("db.rowDetail")} — ${tr("db.rowDetailToggle")}`} onClick={toggleDetail}><PanelRight /></button>
+          </>
         )}
       </div>
       {note && <div className={note.kind === "error" ? "error-box pre grid-note" : "muted small grid-note"}>{note.text}</div>}
       {out.columns.length > 0 ? (
+        <div className="grid-body">
         <div ref={wrapRef} className={`grid-wrap${pageBusy ? " busy" : ""}`} onScroll={onGridScroll}
           tabIndex={0}
           onKeyDown={onGridKey}
-          onFocus={(e) => { if (e.target === e.currentTarget && rows.length) setActive((cur) => cur ?? { r: 0, c: 0 }); }}>
+          onFocus={(e) => { if (e.target === e.currentTarget && vn) setActive((cur) => (cur && posOf(cur.r) >= 0 ? cur : { r: rowAt(0), c: 0 })); }}>
           <table className="grid mono fixed" style={colW ? { width: colW.total } : undefined}>
             {colW && (
               <colgroup>
@@ -2787,10 +3174,10 @@ const ResultGrid = memo(function ResultGrid({ out: initial, title, editor, pager
               <tr>{out.columns.map((c, i) => {
                 const s = out.sort?.col === i ? out.sort : null;
                 return canSort ? (
-                  <th key={i} className={`sortable${s ? " sorted" : ""}`} aria-sort={s ? (s.desc ? "descending" : "ascending") : "none"} title={lockTitle ?? tr("db.sortHint")} onClick={() => sortBy(i)}>
+                  <th key={i} className={`sortable${s ? " sorted" : ""}${numMask[i] === "1" ? " num" : ""}`} aria-sort={s ? (s.desc ? "descending" : "ascending") : "none"} title={lockTitle ?? tr("db.sortHint")} onClick={() => sortBy(i)}>
                     <span className="th-in">{c}{s ? (s.desc ? <ArrowDown /> : <ArrowUp />) : <ArrowUpDown className="th-sort-idle" />}</span>
                   </th>
-                ) : <th key={i}>{c}</th>;
+                ) : <th key={i} className={numMask[i] === "1" ? "num" : undefined}>{c}</th>;
               })}</tr>
             </thead>
             <tbody
@@ -2815,19 +3202,35 @@ const ResultGrid = memo(function ResultGrid({ out: initial, title, editor, pager
               }}
             >
               {(() => {
-                const start = Math.min(win.start, rows.length);
-                const end = Math.min(win.end, rows.length);
+                // Vẽ theo vị trí trong danh sách đã lọc (p); GridRow nhận chỉ số gốc (i) cho ô sửa / data-r.
+                const start = Math.min(win.start, vn);
+                const end = Math.min(win.end, vn);
                 const h = rowH.current;
                 const out2: ReactNode[] = [];
+                if (idx && !vn) out2.push(<tr key="none" className="grid-pad"><td colSpan={out.columns.length} className="grid-filter-none">{tr("db.filterNoMatch")}</td></tr>);
                 if (start > 0) out2.push(<tr key="pad-top" className="grid-pad" style={{ height: start * h }}><td colSpan={out.columns.length} /></tr>);
-                for (let i = start; i < end; i++) {
-                  out2.push(<GridRow key={i} row={rows[i]} r={i} num={offset + i + 1} rowEdits={edits.get(i)} editCol={editing && editing.r === i ? editing.c : -1} activeCol={active && active.r === i ? active.c : -1} mask={mask} api={rowApi} />);
+                for (let p = start; p < end; p++) {
+                  const i = rowAt(p);
+                  out2.push(<GridRow key={i} row={rows[i]} r={i} num={offset + i + 1} rowEdits={edits.get(i)} editCol={editing && editing.r === i ? editing.c : -1} activeCol={active && active.r === i ? active.c : -1} mask={mask} numMask={numMask} api={rowApi} />);
                 }
-                if (end < rows.length) out2.push(<tr key="pad-bot" className="grid-pad" style={{ height: (rows.length - end) * h }}><td colSpan={out.columns.length} /></tr>);
+                if (end < vn) out2.push(<tr key="pad-bot" className="grid-pad" style={{ height: (vn - end) * h }}><td colSpan={out.columns.length} /></tr>);
                 return out2;
               })()}
             </tbody>
           </table>
+        </div>
+        {detailOn && (
+          <>
+            <Splitter axis="x" live="next" min={200} max={640} onResize={(d) => setDetailW((w) => w - d)} onReset={() => setDetailW(300)} />
+            <RowDetail
+              width={detailW}
+              columns={out.columns}
+              values={detailR >= 0 ? out.columns.map((_, c) => cellValue(detailR, c)) : null}
+              n={detailR >= 0 ? offset + detailR + 1 : 0}
+              onClose={toggleDetail}
+            />
+          </>
+        )}
         </div>
       ) : (
         <div className="empty">{isQueryLike(out.sql ?? "") ? tr("db.gridRowCount", { n: 0 }) : tr("db.gridDone")}</div>
