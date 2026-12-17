@@ -10,6 +10,15 @@ import { t } from "../../store/lang";
 /** Một lệnh vừa chạy (event `ssh-cmd`): `ts` ms epoch, `code` mã thoát, `exact` = do shell báo (đúng như `history`). */
 export interface CmdEvent { cmd: string; ts?: number; code?: number | null; exact?: boolean }
 
+/** Điều khiển terminal từ ngoài (nút Kết nối lại ở header, chip lệnh nhanh) — SshTerminal gán vào ref `control`. */
+export interface TermControl {
+  /** Mở lại phiên khi đã đóng / lỗi / hết giờ (như nhấn R). Đang mở thì bỏ qua. */
+  reconnect: () => void;
+  /** Gửi chuỗi vào shell như người dùng gõ; trả false nếu phiên chưa mở. */
+  send: (text: string) => boolean;
+  focus: () => void;
+}
+
 /** Terminal SSH: mở ConPTY qua ssh.exe, nối hai chiều với xterm. */
 // memo: tab cha vẽ lại (trạng thái, cd…) không vẽ lại terminal; mọi thứ chạy trong effect một lần.
 /** Không nhận được byte nào từ server sau ngần này → coi là không kết nối được (máy tắt / firewall chặn / sai địa chỉ). */
@@ -21,7 +30,7 @@ const PROMPT_RE = /(password|passphrase.*|verification code|one-time password|ot
 /** Lỗi kết nối do ssh in ra trước khi vào được server (kể cả qua jump host). */
 const FAIL_RE = /ssh: connect to host .*?(timed out|refused|no route to host|unreachable)[^\r\n]*|ssh: could not resolve hostname[^\r\n]*|connection timed out during banner exchange[^\r\n]*|kex_exchange_identification:[^\r\n]*|connection closed by [^\r\n]*|connection reset by [^\r\n]*|host key verification failed[^\r\n]*|permission denied \([^)]*\)[^\r\n]*|too many authentication failures[^\r\n]*/i;
 
-export const SshTerminal = memo(function SshTerminal({ cfg, onStatus, onCd, onTimeout, onCommand }: {
+export const SshTerminal = memo(function SshTerminal({ cfg, onStatus, onCd, onTimeout, onCommand, control }: {
   cfg: Omit<ConnectCfg, "cols" | "rows">;
   onStatus?: (s: string) => void;
   onCd?: (arg: string) => void;
@@ -29,6 +38,8 @@ export const SshTerminal = memo(function SshTerminal({ cfg, onStatus, onCd, onTi
   onTimeout?: (reason: string) => void;
   /** Người dùng vừa chạy một lệnh ở dấu nhắc shell (event `ssh-cmd` từ Rust) — ghi lịch sử lệnh. */
   onCommand?: (e: CmdEvent) => void;
+  /** Ref nhận bộ điều khiển (reconnect / send / focus) — ổn định, không làm vẽ lại terminal. */
+  control?: { current: TermControl | null };
 }) {
   const box = useRef<HTMLDivElement>(null);
   const onCdRef = useRef(onCd);
@@ -195,6 +206,17 @@ export const SshTerminal = memo(function SshTerminal({ cfg, onStatus, onCd, onTi
       await openSession();
     })();
 
+    if (control) control.current = {
+      reconnect: () => { if (closed && alive) { term.write("\r\n"); void openSession(); } },
+      send: (text) => {
+        if (closed || !sid) return false;
+        void ssh.send(sid, text).catch(() => {});
+        term.focus();
+        return true;
+      },
+      focus: () => term.focus(),
+    };
+
     // Vừa vào & khi đổi kích thước: fit rồi báo server đổi cột/hàng.
     // Gộp theo khung hình (kéo thanh chia bắn ResizeObserver liên tục); bỏ qua khi khung ~0 (tab ẩn);
     // chỉ báo server khi cột/hàng THỰC SỰ đổi (mỗi lần đổi, shell/vim vẽ lại toàn màn → giật).
@@ -215,6 +237,7 @@ export const SshTerminal = memo(function SshTerminal({ cfg, onStatus, onCd, onTi
 
     return () => {
       alive = false;
+      if (control) control.current = null;
       stopWatchdog();
       ro.disconnect();
       if (raf) cancelAnimationFrame(raf);

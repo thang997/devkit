@@ -734,3 +734,109 @@ pub async fn sftp_rename(state: State<'_, SftpState>, id: String, from: String, 
     let s = session_of(&state, &id)?;
     run_op(s, format!("rename {} {}", q(&from), q(&to)), Duration::from_secs(30)).await
 }
+
+// ── Kéo-thả file từ Explorer vào panel SFTP ──
+// Cửa sổ tắt `dragDropEnabled` (để kéo-thả HTML5 trong app chạy) → WebView chỉ đưa `File` (không có đường dẫn).
+// UI đọc byte theo khúc rồi ghi vào file tạm ở đây (`sftp_stage`), sau đó `sftp_put` file tạm lên server và
+// `sftp_unstage` xoá file tạm. Chỉ ghi/xoá được trong thư mục tạm riêng — không phải lệnh ghi file tuỳ ý.
+
+/// Thư mục tạm chứa file kéo-thả chờ upload.
+fn stage_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join("devstation-sftp-up")
+}
+
+/// Đường dẫn file tạm cho (token, tên file): token chỉ giữ chữ/số, tên bỏ ký tự lạ + phần thư mục → luôn nằm trong `stage_dir`.
+fn stage_path(token: &str, name: &str) -> Result<std::path::PathBuf, String> {
+    let tok: String = token.chars().filter(|c| c.is_ascii_alphanumeric()).take(32).collect();
+    if tok.is_empty() {
+        return Err("thiếu token".into());
+    }
+    let base = name.rsplit(['/', '\\']).next().unwrap_or("");
+    let clean: String = base
+        .chars()
+        .map(|c| if c.is_alphanumeric() || ".-_ ".contains(c) { c } else { '_' })
+        .take(120)
+        .collect();
+    let clean = clean.trim_matches(|c| c == '.' || c == ' ').to_string();
+    let file = if clean.is_empty() { "file".to_string() } else { clean };
+    Ok(stage_dir().join(format!("{tok}-{file}")))
+}
+
+fn pct_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Some(v) = std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Ghi một khúc byte (body thô) của file kéo-thả vào file tạm. Header: `x-token`, `x-name` (encodeURIComponent),
+/// `x-append` ("1" = nối tiếp). Trả đường dẫn file tạm (dùng cho `sftp_put`).
+#[tauri::command]
+pub async fn sftp_stage(request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    let h = request.headers();
+    let get = |k: &str| h.get(k).and_then(|v| v.to_str().ok()).map(pct_decode).unwrap_or_default();
+    let path = stage_path(&get("x-token"), &get("x-name"))?;
+    let append = get("x-append") == "1";
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("cần byte thô".into()) };
+    let data = data.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::create_dir_all(stage_dir()).map_err(|e| e.to_string())?;
+        let mut f = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .append(append)
+            .truncate(!append)
+            .open(&path)
+            .map_err(|e| e.to_string())?;
+        f.write_all(&data).map_err(|e| e.to_string())?;
+        Ok(path.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Xoá file tạm đã upload xong (chỉ file nằm trực tiếp trong `stage_dir`).
+#[tauri::command]
+pub async fn sftp_unstage(path: String) -> Result<(), String> {
+    let p = std::path::PathBuf::from(&path);
+    if p.parent() != Some(stage_dir().as_path()) {
+        return Err("đường dẫn không hợp lệ".into());
+    }
+    let _ = std::fs::remove_file(&p);
+    Ok(())
+}
+
+#[cfg(test)]
+mod stage_tests {
+    use super::*;
+
+    #[test]
+    fn stage_path_stays_inside() {
+        let p = stage_path("ab12", "..\\..\\evil.exe").unwrap();
+        assert_eq!(p.parent(), Some(stage_dir().as_path()));
+        assert!(p.file_name().unwrap().to_string_lossy().starts_with("ab12-evil.exe"));
+        let p = stage_path("x/../y", "../../a b.txt").unwrap();
+        assert_eq!(p.parent(), Some(stage_dir().as_path()));
+        assert_eq!(p.file_name().unwrap().to_string_lossy(), "xy-a b.txt");
+        let p = stage_path("t", "..").unwrap();
+        assert_eq!(p.file_name().unwrap().to_string_lossy(), "t-file");
+        assert!(stage_path("../", "a").is_err());
+    }
+
+    #[test]
+    fn pct_decode_works() {
+        assert_eq!(pct_decode("t%E1%BB%87p%20a.txt"), "tệp a.txt");
+        assert_eq!(pct_decode("100%"), "100%");
+    }
+}

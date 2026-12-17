@@ -20,9 +20,12 @@ import { ContextMenu, type CtxItem } from "../../shell/ContextMenu";
 import { confirmDialog } from "../../shell/confirm";
 import { CmdHistoryModal } from "./CmdHistory";
 import { addCommand } from "./cmdHistoryStore";
-import type { CmdEvent } from "./Terminal";
+import type { CmdEvent, TermControl } from "./Terminal";
+import { SnippetBar } from "./SnippetBar";
+import { parseQuickConnect, targetKey, type QuickTarget } from "./quickConnect";
+import { addRecent, clearRecent, removeRecent, useRecent, type RecentConn } from "./recent";
 import { listNav, rowKey } from "../../shell/listNav";
-import { t, useT } from "../../store/lang";
+import { t, useLang, useT } from "../../store/lang";
 import { Splitter, useSplitSize } from "../../shell/Resizable";
 import { SftpPanel } from "./SftpPanel";
 import { SshStats } from "./SshStats";
@@ -58,6 +61,28 @@ function connect(h: SavedHost) {
     danger: h.prod,
   });
   wb.log(`ssh ${h.user}@${h.host}:${h.port}`);
+  addRecent({ hostId: h.id, user: h.user, host: h.host, port: h.port, keyPath: h.keyPath });
+}
+
+/** Tiền tố id của host TẠM (ô kết nối nhanh) — không nằm trong danh sách host đã lưu. */
+const ADHOC = "adhoc:";
+const isAdhoc = (id: string) => id.startsWith(ADHOC);
+/** Host tạm cho một đích gõ ở ô kết nối nhanh (hoặc mục "gần đây" chưa lưu). */
+const adhocHost = (t: QuickTarget): SavedHost => ({
+  id: `${ADHOC}${targetKey(t)}`, name: "", host: t.host, port: t.port, user: t.user, keyPath: t.keyPath, prod: false, folderId: "",
+});
+/** "Lưu host" từ một host tạm: mở modal host với thông tin sẵn (id mới). */
+const saveAdhoc = (t: QuickTarget) => openHostForm({ ...adhocHost(t), id: uid("h") });
+
+/** Thời gian tương đối ("2 phút trước") theo ngôn ngữ đang chọn. */
+function ago(ts: number, lang: string): string {
+  const s = Math.round((ts - Date.now()) / 1000);
+  if (Math.abs(s) < 60) return t("ssh.justNow");
+  const rtf = new Intl.RelativeTimeFormat(lang, { numeric: "auto", style: "narrow" });
+  const a = Math.abs(s);
+  if (a < 3600) return rtf.format(Math.round(s / 60), "minute");
+  if (a < 86400) return rtf.format(Math.round(s / 3600), "hour");
+  return rtf.format(Math.round(s / 86400), "day");
 }
 
 /** Thông tin host tối thiểu để mở tab exec vào container. */
@@ -245,8 +270,47 @@ const TunRow = memo(function TunRow({ tn, inFolder, sel, dragging, renaming, st,
   );
 });
 
+/** Hành động của hàng "gần đây" — ref ổn định cho `RecentRow` (memo). */
+interface RecentRowApi {
+  select: (key: string) => void;
+  open: (r: RecentConn) => void;
+  menu: (e: React.MouseEvent, r: RecentConn) => void;
+}
+
+const RecentRow = memo(function RecentRow({ r, label, when, prod, sel, api }: {
+  r: RecentConn; label: string; when: string; prod: boolean; sel: boolean; api: { current: RecentRowApi };
+}) {
+  const tr = useT();
+  const adhoc = isAdhoc(r.hostId);
+  return (
+    <div
+      className={`side-item ssh-recent ${prod ? "prod" : ""} ${sel ? "sel" : ""}`}
+      tabIndex={0}
+      onClick={() => api.current.select(`r:${r.hostId}`)}
+      onDoubleClick={() => api.current.open(r)}
+      onKeyDown={(e) => rowKey(e, { Enter: () => api.current.open(r), Delete: () => removeRecent(r.hostId) })}
+      onContextMenu={(e) => api.current.menu(e, r)}
+      title={`${tr("ssh.doubleClickToConnect")} ${r.user}@${r.host}:${r.port}`}
+    >
+      {adhoc ? <SquareTerminal className="muted" /> : <Server className="muted" />}
+      <span className="grow ellipsis">{label}</span>
+      {prod && <span className="prod-tag">PROD</span>}
+      <span className="muted small ssh-recent-when">{when}</span>
+      <span className="row-actions" onClick={(e) => e.stopPropagation()}>
+        {adhoc && <button className="icon-btn" title={tr("ssh.saveAsHost")} aria-label={tr("ssh.saveAsHost")} onClick={() => saveAdhoc(r)}><Save /></button>}
+        <button className="icon-btn" title={tr("ssh.removeFromRecent")} aria-label={tr("ssh.removeFromRecent")} onClick={() => removeRecent(r.hostId)}><X /></button>
+      </span>
+    </div>
+  );
+});
+
 function Sidebar() {
   const tr = useT();
+  const lang = useLang();
+  const recent = useRecent();
+  // Nhãn "2 phút trước" tự cập nhật mỗi phút.
+  const [, setTick] = useState(0);
+  useEffect(() => { const iv = setInterval(() => setTick((n) => n + 1), 60_000); return () => clearInterval(iv); }, []);
   const hosts = useHosts();
   const folders = useFolders();
   const tunnels = useTunnels();
@@ -380,11 +444,15 @@ function Sidebar() {
   const [sideTab, setSideTab] = useState<"hosts" | "tunnels">("hosts");
   const pickSideTab = setSideTab;
 
+  // Tra host theo id bằng Map (jump host, mục "gần đây" — thay vì find trong từng hàng → O(n²) với nhiều host).
+  const hostById = useMemo(() => new Map(hosts.map((h) => [h.id, h])), [hosts]);
   const [q, setQ] = useState("");
   const ql = q.trim().toLowerCase();
+  const quick = useMemo(() => parseQuickConnect(q), [q]);
+  // Gõ dạng lệnh kết nối (user@host…) thì không lọc host theo cả chuỗi (không khớp gì) — chỉ hiện gợi ý Enter.
   const searching = ql.length > 0;
   const matched = useMemo(
-    () => (ql ? hosts.filter((h) => `${h.name} ${h.host} ${h.user}`.toLowerCase().includes(ql)) : hosts),
+    () => (ql ? hosts.filter((h) => `${h.name} ${h.host} ${h.user} ${h.user}@${h.host}`.toLowerCase().includes(ql.replace(/^ssh\s+/, ""))) : hosts),
     [hosts, ql],
   );
 
@@ -409,6 +477,40 @@ function Sidebar() {
     { id: "del", icon: <Trash2 />, label: tr("ssh.deleteHost"), danger: true, action: () => void confirmDialog({ message: tr("ssh.deleteHost2", { p: h.name || h.host }) }).then((ok) => ok && removeHost(h.id)) },
   ];
 
+  /** Enter ở ô kết nối nhanh: `user@host` → mở phiên host tạm (host đã lưu trùng đích thì dùng host đó); không thì mở host duy nhất khớp. */
+  const quickSubmit = () => {
+    if (quick) {
+      const saved = hosts.find((h) => h.user === quick.user && h.host === quick.host && (h.port || 22) === quick.port && (!quick.keyPath || h.keyPath === quick.keyPath));
+      connect(saved ?? adhocHost(quick));
+      setQ("");
+    } else if (matched.length === 1) {
+      connect(matched[0]);
+      setQ("");
+    }
+  };
+  const openRecent = (r: RecentConn) => {
+    const h = isAdhoc(r.hostId) ? adhocHost(r) : hostById.get(r.hostId);
+    if (h) connect(h);
+  };
+  const recentMenu = (r: RecentConn): CtxItem[] => {
+    const h = hostById.get(r.hostId);
+    return [
+      { id: "conn", icon: <Monitor />, label: tr("ssh.connect"), action: () => openRecent(r) },
+      isAdhoc(r.hostId)
+        ? { id: "save", icon: <Save />, label: tr("ssh.saveAsHost"), action: () => saveAdhoc(r) }
+        : { id: "edit", icon: <Settings />, label: tr("ssh.editHost"), disabled: !h, action: () => h && openHostForm(h) },
+      { id: "s1", sep: true },
+      { id: "rm", icon: <X />, label: tr("ssh.removeFromRecent"), action: () => removeRecent(r.hostId) },
+      { id: "clear", icon: <Trash2 />, label: tr("ssh.clearRecent"), action: () => clearRecent() },
+    ];
+  };
+  const recentApi = useRef<RecentRowApi>(null as unknown as RecentRowApi);
+  recentApi.current = {
+    select: setSel,
+    open: openRecent,
+    menu: (e, r) => { setSel(`r:${r.hostId}`); openMenu(e, recentMenu(r)); },
+  };
+
   const hostApi = useRef<HostRowApi>(null as unknown as HostRowApi);
   hostApi.current = {
     select: setSel,
@@ -418,8 +520,6 @@ function Sidebar() {
     dragging: () => dragRef.current,
     drop: dropHost,
   };
-  // Tra jump host bằng Map (thay vì find trong từng hàng → O(n²) với nhiều host).
-  const hostById = useMemo(() => new Map(hosts.map((h) => [h.id, h])), [hosts]);
   const hostRow = (h: SavedHost, inFolder: boolean) => {
     const j = h.jumpHostId ? hostById.get(h.jumpHostId) : undefined;
     return (
@@ -447,6 +547,7 @@ function Sidebar() {
     return m;
   }, [hosts, folderIds]);
   const rootHosts = hostsByFolder.get("") ?? [];
+  const recentShown = recent.filter((r) => isAdhoc(r.hostId) || hostById.has(r.hostId)).slice(0, 5);
 
   return (
     <div
@@ -454,7 +555,7 @@ function Sidebar() {
       onKeyDown={(e) => {
         // ↑/↓/Home/End giữa hàng host/tunnel/thư mục. Chỉ "chọn" (click) hàng host/tunnel —
         // click thư mục là gập/mở nên không tự click khi đi qua.
-        if (listNav(e, { row: ".side-item.ssh-host[tabindex], .side-item.ssh-tunnel[tabindex], .tree-row" })) {
+        if (listNav(e, { row: ".side-item.ssh-host[tabindex], .side-item.ssh-recent[tabindex], .side-item.ssh-tunnel[tabindex], .tree-row" })) {
           const a = document.activeElement as HTMLElement | null;
           if (a?.matches(".side-item")) a.click();
         }
@@ -473,27 +574,69 @@ function Sidebar() {
         </button>
       </div>
       {sideTab === "hosts" && (<>
+      {/* Ô kết nối nhanh kiêm tìm host: gõ chữ = lọc; gõ user@host[:port] / "ssh user@host -p 22" + Enter = mở phiên ngay. */}
+      <div className="ssh-quick-row">
+        <div className="ssh-quick">
+          <SquareTerminal />
+          <input
+            value={q}
+            placeholder={tr("ssh.quickConnectPh")}
+            aria-label={tr("ssh.quickConnectPh")}
+            spellCheck={false}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") { e.preventDefault(); quickSubmit(); }
+              else if (e.key === "Escape" && q) { e.preventDefault(); e.stopPropagation(); setQ(""); }
+              else if (e.key === "ArrowDown") {
+                const row = e.currentTarget.closest(".side-list")?.querySelector<HTMLElement>(".side-item.ssh-host[tabindex], .side-item.ssh-recent[tabindex]");
+                if (row) { e.preventDefault(); row.focus(); row.click(); }
+              }
+            }}
+          />
+          {q && <button className="icon-btn" title={tr("ssh.clearSearch")} aria-label={tr("ssh.clearSearch")} onClick={() => setQ("")}><X /></button>}
+        </div>
+        <button className="icon-btn" title={tr("ssh.addHost")} aria-label={tr("ssh.addHost")} onClick={() => openHostForm(quick ? { ...adhocHost(quick), id: uid("h") } : newHost())}><Plus /></button>
+      </div>
+      {quick && (
+        <button className="ssh-quick-hint" onClick={quickSubmit} title={tr("ssh.quickConnectEnter")}>
+          <Play /><span className="ellipsis">{tr("ssh.quickConnectTo")} <b className="mono">{targetKey(quick)}</b></span><kbd>Enter</kbd>
+        </button>
+      )}
+      {!searching && recentShown.length > 0 && (<>
+        <div className="side-head">
+          <span>{tr("ssh.recentHead")}</span>
+          <span className="side-actions">
+            <button className="icon-btn" title={tr("ssh.clearRecent")} aria-label={tr("ssh.clearRecent")} onClick={() => clearRecent()}><Trash2 /></button>
+          </span>
+        </div>
+        {recentShown.map((r) => {
+          const h = hostById.get(r.hostId);
+          return (
+            <RecentRow
+              key={r.hostId}
+              r={r}
+              label={h ? h.name || h.host : r.host}
+              when={ago(r.ts, lang)}
+              prod={!!h?.prod}
+              sel={sel === `r:${r.hostId}`}
+              api={recentApi}
+            />
+          );
+        })}
+      </>)}
       <div className="side-head">
-        <span>{tr("ssh.hostsHead")}</span>
+        <span>{!searching && recentShown.length > 0 ? tr("ssh.allHostsHead") : tr("ssh.hostsHead")}</span>
         <span className="side-actions">
-          <button className="icon-btn" title={tr("ssh.addHost")} onClick={() => openHostForm(newHost())}><Plus /></button>
-          <button className="icon-btn" title={tr("ssh.newFolder")} onClick={() => setEditingFolder(addFolder())}><FolderPlus /></button>
+          <button className="icon-btn" title={tr("ssh.newFolder")} aria-label={tr("ssh.newFolder")} onClick={() => setEditingFolder(addFolder())}><FolderPlus /></button>
         </span>
       </div>
-      {hosts.length > 0 && (
-        <div className="side-search-row">
-          <span className="side-search-ic"><Search /></span>
-          <input className="side-search" placeholder={tr("ssh.searchHostNameIpUser")} value={q} onChange={(e) => setQ(e.target.value)} />
-          {q && <button className="icon-btn" title={tr("ssh.clearSearch")} onClick={() => setQ("")}><X /></button>}
-        </div>
-      )}
       {hosts.length === 0 && folders.length === 0 && <div className="muted small pad">{tr("ssh.noHostsClickToAdd")}</div>}
 
       {/* Đang tìm: hiện phẳng mọi host khớp (bỏ qua nhóm/thu gọn). Không tìm: giữ cây thư mục. */}
       {searching ? (
         matched.length ? (
           matched.map((h) => hostRow(h, false))
-        ) : (
+        ) : quick ? null : (
           <div className="muted small pad">{t("ssh.noHostMatches", { q })}</div>
         )
       ) : (
@@ -1054,6 +1197,18 @@ const FILES_DEFAULT = 360;
 const FILES_MIN = 260;
 const FILES_MAX = 720;
 
+/** Chip trạng thái kết nối ở header phiên: chấm + chữ (Đang kết nối / Đã kết nối / Đã đóng / Lỗi…) + user@host:port. */
+const StatusChip = memo(function StatusChip({ status, text, target }: { status: string; text: string; target: string }) {
+  const kind = status === "connected" ? "ok" : status === "connecting" ? "wait" : status === "closed" ? "off" : "bad";
+  return (
+    <span className={`ssh-status ${kind}`} role="status" title={`${text} · ${target}`}>
+      {kind === "wait" ? <Spinner /> : <span className="ssh-status-dot" />}
+      <span className="ssh-status-text">{text}</span>
+      <span className="mono ellipsis ssh-status-target">{target}</span>
+    </span>
+  );
+});
+
 function TabView({ tab }: { tab: Tab }) {
   const tr = useT();
   const p = tab.payload;
@@ -1068,7 +1223,10 @@ function TabView({ tab }: { tab: Tab }) {
     : status === "error" ? tr("ssh.error")
     : status === "timeout" ? tr("ssh.timedOut")
     : status;
-  const statusDot = status === "connected" ? "green" : status === "error" || status === "timeout" ? "red" : status === "connecting" ? "yellow" : "grey";
+  /** Phiên đã đóng / lỗi / hết giờ → hiện nút Kết nối lại (gọi lại openSession của terminal, như nhấn R). */
+  const canReconnect = status === "closed" || status === "error" || status === "timeout";
+  const termCtl = useRef<TermControl | null>(null);
+  const reconnect = () => termCtl.current?.reconnect();
   // Lịch sử lệnh: khoá theo host (tab exec thêm #container); nút ⏱ ở toolbar mở modal.
   const [histOpen, setHistOpen] = useState(false);
   const histKey = `${String(p.user)}@${String(p.host)}:${String(p.port || 22)}${p.exec ? `#${String(p.container ?? "")}` : ""}`;
@@ -1135,22 +1293,18 @@ function TabView({ tab }: { tab: Tab }) {
     const container = String(p.container ?? "");
     return (
       <div className="view ssh-view">
-        <div className="toolbar">
-          <button
-            className={`icon-btn ${filesOpen ? "on" : ""}`}
-            title={tr("ssh.toggleContainerFiles")}
-            onClick={() => setFilesOpen((v) => !v)}
-          >
-            <Folder />
-          </button>
-          <button className="icon-btn" title={tr("ssh.cmdHistTitle")} onClick={() => setHistOpen(true)}><History /></button>
+        <div className="toolbar ssh-toolbar">
+          <div className="ax-seg ssh-seg" role="group" aria-label={tr("ssh.sidePanels")}>
+            <button className={filesOpen ? "on" : ""} aria-pressed={filesOpen} title={tr("ssh.toggleContainerFiles")} onClick={() => setFilesOpen((v) => !v)}><Folder />{tr("ssh.segFiles")}</button>
+            <button className={histOpen ? "on" : ""} aria-pressed={histOpen} title={tr("ssh.cmdHistTitle")} onClick={() => setHistOpen(true)}><History />{tr("ssh.segHistory")}</button>
+          </div>
           <span className="branch-glyph"><Container /></span>
           <b>{container}</b>
           <span className="mono muted small">{tr("ssh.in")} {base.name || cfg.host}</span>
           {p.prod ? <span className="prod-tag">PROD</span> : null}
-          <span className="muted small">· {statusText}</span>
-          <span className={`dot status-dot ${statusDot}`} />
           <span className="grow" />
+          <StatusChip status={status} text={statusText} target={`${cfg.user}@${cfg.host}:${cfg.port}`} />
+          {canReconnect && <button onClick={reconnect}><RefreshCw />{tr("ssh.reconnect")}</button>}
         </div>
         <div className="ssh-body">
           <div
@@ -1163,7 +1317,8 @@ function TabView({ tab }: { tab: Tab }) {
             <Splitter axis="x" live="prev" min={FILES_MIN} max={FILES_MAX} onResize={(d) => setFilesW((w) => w + d)} onReset={() => setFilesW(FILES_DEFAULT)} />
           )}
           <div className="ssh-term-wrap">
-            <Suspense fallback={null}><SshTerminal cfg={execCfg} onStatus={setStatus} onTimeout={onTimeout} onCommand={onCommand} /></Suspense>
+            <Suspense fallback={null}><SshTerminal cfg={execCfg} onStatus={setStatus} onTimeout={onTimeout} onCommand={onCommand} control={termCtl} /></Suspense>
+            <SnippetBar control={termCtl} />
           </div>
         </div>
         {histOpen && <CmdHistoryModal hostKey={histKey} title={`${container} · ${cfg.user}@${cfg.host}:${cfg.port}`} cfg={cfg} allowServer={false} onClose={() => setHistOpen(false)} />}
@@ -1173,25 +1328,13 @@ function TabView({ tab }: { tab: Tab }) {
 
   return (
     <div className="view ssh-view">
-      <div className="toolbar">
-        {/* Nút bật/tắt SFTP đặt sát mép trái cho khớp vị trí panel file. */}
-        <button
-          className={`icon-btn ${filesOpen ? "on" : ""}`}
-          title={tr("ssh.toggleFileBrowserSftp")}
-          onClick={() => setFilesOpen((v) => !v)}
-        >
-          <Folder />
-        </button>
-        <button
-          className="icon-btn"
-          title={tr("ssh.dockerContainersExecIntoAService")}
-          onClick={() => setDockerOpen(true)}
-        >
-          <Container />
-        </button>
-        <button className="icon-btn" title={tr("ssh.cmdHistTitle")} onClick={() => setHistOpen(true)}>
-          <History />
-        </button>
+      <div className="toolbar ssh-toolbar">
+        {/* Nhóm nút có chữ (Files · Docker · Lịch sử lệnh) đặt sát mép trái cho khớp vị trí panel file. */}
+        <div className="ax-seg ssh-seg" role="group" aria-label={tr("ssh.sidePanels")}>
+          <button className={filesOpen ? "on" : ""} aria-pressed={filesOpen} title={tr("ssh.toggleFileBrowserSftp")} onClick={() => setFilesOpen((v) => !v)}><Folder />{tr("ssh.segFiles")}</button>
+          <button className={dockerOpen ? "on" : ""} aria-pressed={dockerOpen} title={tr("ssh.dockerContainersExecIntoAService")} onClick={() => setDockerOpen(true)}><Container />{tr("ssh.segDocker")}</button>
+          <button className={histOpen ? "on" : ""} aria-pressed={histOpen} title={tr("ssh.cmdHistTitle")} onClick={() => setHistOpen(true)}><History />{tr("ssh.segHistory")}</button>
+        </div>
         <Picker
           label={<><span className="branch-glyph"><Monitor /></span> {curHost ? curHost.name || curHost.host : cfg.host}</>}
           items={hostItems}
@@ -1199,11 +1342,10 @@ function TabView({ tab }: { tab: Tab }) {
           title={tr("ssh.switchHost")}
           filterPlaceholder={tr("ssh.filterHosts")}
         />
-        <span className="mono muted small">{cfg.user}@{cfg.host}:{cfg.port}</span>
         {p.prod ? <span className="prod-tag">PROD</span> : null}
-        <span className="muted small">· {statusText}</span>
-        <span className={`dot status-dot ${statusDot}`} />
         <span className="grow" />
+        <StatusChip status={status} text={statusText} target={`${cfg.user}@${cfg.host}:${cfg.port}`} />
+        {canReconnect && <button onClick={reconnect}><RefreshCw />{tr("ssh.reconnect")}</button>}
       </div>
       <div className="ssh-body">
         {/* Giữ panel luôn mount: bật/tắt chỉ ẩn/hiện, KHÔNG đóng phiên sftp (mở lại là thấy ngay). */}
@@ -1224,8 +1366,10 @@ function TabView({ tab }: { tab: Tab }) {
               onCd={onCd}
               onTimeout={onTimeout}
               onCommand={onCommand}
+              control={termCtl}
             />
           </Suspense>
+          <SnippetBar control={termCtl} />
           <SshStats cfg={cfg} />
         </div>
       </div>

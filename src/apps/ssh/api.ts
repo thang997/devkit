@@ -239,5 +239,23 @@ export const sudoFs = (cfg: SftpCfg, op: "touch" | "mkdir" | "rm" | "rmdir" | "r
 /** Xoá thư mục KÈM nội dung trên host (`rm -rf` qua ssh một-lần) — sftp chỉ xoá được thư mục rỗng. */
 export const sshRmrf = (cfg: SftpCfg, path: string) => invoke<void>("ssh_fs_rmrf", { cfg, path });
 
+/** Chép một `File` kéo-thả từ Explorer vào file tạm phía Rust (theo khúc 4 MB, byte thô) → đường dẫn local để `sftp.put`.
+ *  Xong việc gọi `unstageFile` để xoá file tạm. */
+export async function stageFile(f: File, onRatio?: (r: number) => void): Promise<string> {
+  const CHUNK = 4 * 1024 * 1024;
+  const token = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  let path = "";
+  for (let off = 0; off === 0 || off < f.size; off += CHUNK) {
+    const buf = await f.slice(off, off + CHUNK).arrayBuffer();
+    path = await invoke<string>("sftp_stage", buf, {
+      headers: { "x-token": token, "x-name": encodeURIComponent(f.name), "x-append": off > 0 ? "1" : "0" },
+    });
+    onRatio?.(f.size ? Math.min(1, (off + CHUNK) / f.size) : 1);
+    if (f.size === 0) break;
+  }
+  return path;
+}
+export const unstageFile = (path: string) => invoke<void>("sftp_unstage", { path }).catch(() => {});
+
 /** Lỗi SFTP do thiếu quyền ghi. */
 export const isPermDenied = (e: unknown) => /permission denied/i.test(errText(e));

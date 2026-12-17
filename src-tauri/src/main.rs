@@ -292,6 +292,8 @@ fn main() {
             sftp::sftp_rm,
             sftp::sftp_rmdir,
             sftp::sftp_rename,
+            sftp::sftp_stage,
+            sftp::sftp_unstage,
             redis::redis_connect,
             redis::redis_disconnect,
             redis::redis_scan,
