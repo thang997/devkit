@@ -18,7 +18,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, "../../docs/screenshots");
 mkdirSync(out, { recursive: true });
 const BASE = process.env.SHOOT_BASE || "http://localhost:1430/"; // SHOOT_BASE=http://localhost:1431/ khi Vite chạy cổng khác
-const W = 1440, H = 860;
+const W = Number(process.env.SHOOT_W) || 1440, H = Number(process.env.SHOOT_H) || 860; // SHOOT_W/SHOOT_H: chụp cỡ cửa sổ khác (kiểm bố cục hẹp)
 
 const argv = process.argv.slice(2);
 const oi = argv.indexOf("--only");

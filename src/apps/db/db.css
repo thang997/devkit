@@ -9,10 +9,12 @@
 .db-toolbar > button, .db-toolbar > label, .db-toolbar > .picker { flex: 0 0 auto; white-space: nowrap; }
 
 /* Breadcrumb đầu vùng query: kết nối › database đang chạy query (Picker) · Queries. Tên kết nối co lại (…) khi hẹp. */
-.db-crumb { display: flex; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; }
+/* flex-basis auto (không phải 0): khi toolbar xuống dòng, trình duyệt tính đúng bề rộng cụm này → đẩy Lưu/EXPLAIN/Run
+   xuống dòng dưới thay vì để chữ tràn đè lên nút (lỗi khi vùng query hẹp). Cụm tự xuống dòng bên trong, quá hẹp thì cắt. */
+.db-crumb { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; row-gap: 6px; flex: 1 1 auto; min-width: 0; max-width: 100%; overflow: hidden; }
 .db-crumb-conn { flex: 0 1 auto; min-width: 40px; font-weight: 600; color: var(--fg); }
 .db-crumb-sep { flex: 0 0 auto; color: var(--muted); }
-.db-crumb > .picker, .db-crumb > .db-active { flex: 0 0 auto; }
+.db-crumb > .picker, .db-crumb > .db-active { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .db-crumb > .picker { margin-left: 6px; }
 /* Picker "database đang chạy query". */
 .db-active { display: inline-flex; }
@@ -127,7 +129,7 @@
 .db-table-info-actions { display: flex; gap: 6px; margin-top: 8px; }
 
 /* Thanh phân trang dưới bảng kết quả */
-.grid-pager { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-top: 1px solid var(--line); background: var(--bg-2); font-size: 12px; flex: 0 0 auto; }
+.grid-pager { display: flex; align-items: center; flex-wrap: wrap; row-gap: 4px; white-space: nowrap; gap: 4px; padding: 4px 8px; border-top: 1px solid var(--line); background: var(--bg-2); font-size: 12px; flex: 0 0 auto; }
 
 .grid-pager-page { padding: 0 6px; font-variant-numeric: tabular-nums; }
 
@@ -330,7 +332,7 @@ body.er-dragging, body.er-dragging * { cursor: grabbing !important; user-select:
 .sql-hl + .splitter.y { margin: -4px 0; }
 
 /* Thanh trên lưới kết quả: số dòng · ms · lọc nhanh · (sửa được: bảng X) · Copy · Xuất CSV · Chi tiết dòng */
-.result-bar { white-space: nowrap; }
+.result-bar { white-space: nowrap; flex-wrap: wrap; row-gap: 4px; }
 .grid-count { padding: 0 7px; border: 1px solid var(--line); border-radius: 2em; color: var(--fg); }
 .grid-filter { position: relative; display: inline-flex; align-items: center; flex: 0 1 230px; min-width: 110px; margin-left: 4px; }
 .grid-filter > svg.lucide { position: absolute; left: 6px; width: 12px; height: 12px; color: var(--muted); pointer-events: none; }

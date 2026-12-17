@@ -1056,7 +1056,7 @@ function SessionBody({ tab }: { tab: Tab }) {
                   <span className="muted">{kind === "string" || isRedisJson ? fmtBytes(detail.size) : `${detail.size} ${tr("redis.elements")}`}</span>
                   {detail.mem != null && <span className="muted" title={tr("redis.memoryUsageHint")}>{tr("redis.inMemory", { size: fmtBytes(detail.mem) })}</span>}
                   {isJson && <span className="badge">JSON</span>}
-                  <span className="grow" />
+                  <span className="rvhead-actions">
                   {editValue === null ? (
                     <>
                       {isJson && (
@@ -1082,6 +1082,7 @@ function SessionBody({ tab }: { tab: Tab }) {
                       <button className="primary" onClick={() => void saveValue()}><Save />{tr("redis.saveSetKeepTtl")}</button>
                     </>
                   )}
+                  </span>
                 </div>
               </div>
 

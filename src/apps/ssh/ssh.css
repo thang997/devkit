@@ -331,7 +331,7 @@
 .ssh-toolbar { min-width: 0; }
 .ssh-seg { flex: none; }
 .ssh-seg > button { white-space: nowrap; }
-.ssh-status { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 360px; padding: 1px 10px; border-radius: 2em;
+.ssh-status { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 360px; overflow: hidden; padding: 1px 10px; border-radius: 2em;
   font-size: 12px; white-space: nowrap; --k: var(--muted); color: var(--k);
   border: 1px solid color-mix(in srgb, var(--k) 45%, transparent); background: color-mix(in srgb, var(--k) 10%, transparent); }
 .ssh-status.ok { --k: var(--ok); }
@@ -339,14 +339,16 @@
 .ssh-status.bad { --k: var(--danger); }
 .ssh-status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--k); flex: none; }
 .ssh-status .spinner { width: 10px; height: 10px; flex: none; }
-.ssh-status-target { color: var(--muted); min-width: 0; }
+.ssh-status-target { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* Chuỗi trạng thái dùng chung với chỗ khác (viết thường) — chip viết hoa chữ đầu. */
 .ssh-status-text { display: inline-block; }
 .ssh-status-text::first-letter { text-transform: uppercase; }
 
 /* ── Lệnh nhanh (snippet) dưới terminal ── */
-.ssh-snips { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; flex-wrap: wrap; padding: 4px 8px; min-height: 32px;
+/* Một hàng, nhiều lệnh thì cuộn ngang (không đẩy terminal lên 2–3 dòng khi cửa sổ hẹp). */
+.ssh-snips { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding: 4px 8px; min-height: 32px;
   background: var(--bg-2); border: 1px solid var(--line); border-top: 0; font-size: 12px; }
+.ssh-snips-label, .ssh-snip { flex: none; }
 .ssh-snips-label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; font-weight: 600; }
 .ssh-snips-label svg.lucide { color: var(--warn); }
 .ssh-snip { max-width: 220px; padding: 1px 8px; font-size: 12px; font-weight: 400; font-family: "Cascadia Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }

@@ -85,6 +85,13 @@
 .rvalue { min-width: 0; }
 .rvhead { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .rvhead-row { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+/* Hàng tên key không xuống dòng: tên dài tự cắt …, nút Tải lại/Xoá luôn ở cuối hàng. */
+.rvhead-row:first-child { flex-wrap: nowrap; }
+.rvhead-row:first-child > button { flex: none; }
+/* Nhóm nút bên phải (Cây/Đẹp/Gốc · Copy · Sửa) đi cùng nhau, không rớt từng nút. */
+.rvhead-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-left: auto; flex: 0 1 auto; min-width: 0; }
+.rvhead-actions > button { white-space: nowrap; }
+.rvhead-actions .ax-seg { flex-wrap: nowrap; }
 .rvhead-row.small { gap: 12px; row-gap: 6px; }
 .rvkey { font-size: 15px; font-weight: 600; min-width: 0; flex: 0 1 auto; }
 .rvhead .rtype { font-size: 11px; line-height: 16px; }
