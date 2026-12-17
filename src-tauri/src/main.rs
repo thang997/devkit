@@ -247,6 +247,7 @@ fn main() {
             ssh::ssh_tunnel_open,
             ssh::ssh_tunnel_close,
             ssh::ssh_tunnel_running,
+            tunsup::ssh_tunnel_shared,
             tunsup::tunnel_bg_start,
             tunsup::tunnel_bg_stop,
             tunsup::tunnel_bg_list,

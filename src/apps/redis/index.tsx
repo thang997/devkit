@@ -21,6 +21,7 @@ import { JsonView, parseJsonValue } from "../../shell/JsonView";
 import { JsonTree } from "../../shell/JsonTree";
 import { ContextMenu, type CtxItem } from "../../shell/ContextMenu";
 import { fmtBytes, keyMatcher, kindKey, kindLabel, parseTtl, scanPattern, shortTtl } from "./keyFilter";
+import { sharedTunnelPort, type ForwardCfg } from "../../shell/sharedTunnel";
 
 /** `types`/`ttls` (PTTL ms) cùng thứ tự `keys` — chỉ có khi gọi với `meta: true`, rỗng nếu server chặn. */
 interface KeysPage { cursor: number; keys: string[]; types?: string[]; ttls?: number[] }
@@ -71,14 +72,16 @@ async function redisConnectMaybeTunnel(conn: Conn, password: string): Promise<{ 
     return { id, tunnelId: null };
   }
   const s = conn.ssh;
-  const localPort = 40000 + Math.floor(Math.random() * 20000);
-  const tunnelId = `redis:${conn.id}:${localPort}`;
-  await invoke("ssh_tunnel_open", {
-    cfg: {
-      id: tunnelId, host: s.host, port: s.port || 22, user: s.user, keyPath: s.keyPath,
-      kind: "L", localPort, remoteHost: conn.host || "127.0.0.1", remotePort: conn.port || 6379,
-    },
-  });
+  const fwd: ForwardCfg = {
+    id: "", host: s.host, port: s.port || 22, user: s.user, keyPath: s.keyPath,
+    kind: "L", localPort: 40000 + Math.floor(Math.random() * 20000), remoteHost: conn.host || "127.0.0.1", remotePort: conn.port || 6379,
+  };
+  fwd.id = `redis:${conn.id}:${fwd.localPort}`;
+  // Tunnel nền của app SSH đã forward tới đúng Redis này → dùng chung (không mở thêm ssh.exe), không đóng khi ngắt.
+  const shared = await sharedTunnelPort(fwd);
+  const localPort = shared ?? fwd.localPort;
+  const tunnelId = shared == null ? fwd.id : null;
+  if (tunnelId) await invoke("ssh_tunnel_open", { cfg: fwd });
   const cfg = { ...conn, host: "127.0.0.1", port: localPort, password };
   // Forward vừa mở có thể chưa sẵn sàng ngay → thử lại vài lần.
   // Thời hạn chung = SSH bắt tay + nối Redis (mỗi phần ~5s như app SSH). Hết hạn, quá thời gian hay sai mật khẩu → thôi.
@@ -95,7 +98,7 @@ async function redisConnectMaybeTunnel(conn: Conn, password: string): Promise<{ 
       await new Promise((r) => setTimeout(r, 400));
     }
   }
-  await invoke("ssh_tunnel_close", { id: tunnelId }).catch(() => {});
+  if (tunnelId) await invoke("ssh_tunnel_close", { id: tunnelId }).catch(() => {});
   throw lastErr;
 }
 

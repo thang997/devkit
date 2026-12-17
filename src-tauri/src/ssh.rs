@@ -1107,6 +1107,28 @@ pub struct TunnelCfg {
     remote_port: Option<u16>,
 }
 
+impl TunnelCfg {
+    /// Cùng một forward `-L`: cùng server SSH (host/port/user/key) và cùng đích. `localhost` ≡ `127.0.0.1` ≡ trống.
+    pub(crate) fn same_forward(&self, o: &TunnelCfg) -> bool {
+        fn rh(v: &Option<String>) -> String {
+            let v = v.as_deref().unwrap_or("").trim().to_lowercase();
+            if v.is_empty() || v == "localhost" || v == "::1" { "127.0.0.1".into() } else { v }
+        }
+        fn key(v: &Option<String>) -> String {
+            v.as_deref().unwrap_or("").trim().replace('\\', "/").to_lowercase()
+        }
+        self.kind == "L"
+            && o.kind == "L"
+            && self.host.trim().eq_ignore_ascii_case(o.host.trim())
+            && self.port == o.port
+            && self.user == o.user
+            && key(&self.key_path) == key(&o.key_path)
+            && rh(&self.remote_host) == rh(&o.remote_host)
+            && self.remote_port.is_some()
+            && self.remote_port == o.remote_port
+    }
+}
+
 /// Chặn giá trị có thể bị ssh hiểu thành tuỳ chọn (`-oProxyCommand=…` → chạy lệnh tuỳ ý trên máy) hoặc tách đối số.
 fn safe_arg(what: &str, v: &str) -> Result<(), String> {
     if v.starts_with('-') || v.chars().any(|c| c.is_whitespace() || c.is_control()) {
@@ -1171,7 +1193,11 @@ pub(crate) fn spawn_tunnel(cfg: &TunnelCfg) -> Result<std::process::Child, Strin
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        c.creation_flags(CREATE_NO_WINDOW);
+        // DETACHED_PROCESS: không cấp console → không sinh conhost.exe kèm theo (~6 MB + 1 tiến trình mỗi tunnel;
+        // CREATE_NO_WINDOW vẫn tạo console ẩn). Tunnel chạy BatchMode, stdin/stdout null, stderr qua pipe nên không cần console
+        // (đã thử: tunnel nối được, lỗi kết nối vẫn đọc được từ stderr).
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        c.creation_flags(DETACHED_PROCESS);
     }
 
     let child = c.spawn().map_err(|e| {
@@ -2344,5 +2370,39 @@ mod exec_tests {
         let o = super::parse_exec("Warning: added\r\n__DS_EXEC_BEGIN__\r\nhello\r\nworld\r\n__DS_RC__3\r\n", 1000);
         assert_eq!(o.output, "hello\nworld");
         assert_eq!(o.exit_code, Some(3));
+    }
+}
+
+#[cfg(test)]
+mod shared_tunnel_tests {
+    use super::TunnelCfg;
+
+    fn cfg(v: serde_json::Value) -> TunnelCfg {
+        let mut base = serde_json::json!({
+            "id": "x", "host": "10.0.0.1", "port": 22, "user": "ubuntu", "keyPath": "C:\\k\\a.key",
+            "kind": "L", "localPort": 3306, "remoteHost": "10.0.0.9", "remotePort": 3306
+        });
+        for (k, val) in v.as_object().unwrap() {
+            base[k] = val.clone();
+        }
+        serde_json::from_value(base).unwrap()
+    }
+
+    #[test]
+    fn cung_dich_moi_dung_chung() {
+        let bg = cfg(serde_json::json!({}));
+        // Cổng local / id khác, key viết khác hoa-thường + dấu gạch → vẫn cùng forward.
+        assert!(bg.same_forward(&cfg(serde_json::json!({"id": "db:1:45000", "localPort": 45000, "keyPath": "c:/K/A.key"}))));
+        assert!(!bg.same_forward(&cfg(serde_json::json!({"remotePort": 3307}))));
+        assert!(!bg.same_forward(&cfg(serde_json::json!({"remoteHost": "10.0.0.8"}))));
+        assert!(!bg.same_forward(&cfg(serde_json::json!({"user": "root"}))));
+        assert!(!bg.same_forward(&cfg(serde_json::json!({"keyPath": null}))));
+        assert!(!bg.same_forward(&cfg(serde_json::json!({"port": 2222}))));
+        // Tunnel SOCKS / remote không dùng chung.
+        assert!(!cfg(serde_json::json!({"kind": "D"})).same_forward(&cfg(serde_json::json!({"kind": "D"}))));
+        // localhost ≡ 127.0.0.1 ≡ trống ở phía server.
+        let lo = cfg(serde_json::json!({"remoteHost": "localhost"}));
+        assert!(lo.same_forward(&cfg(serde_json::json!({"remoteHost": "127.0.0.1"}))));
+        assert!(lo.same_forward(&cfg(serde_json::json!({"remoteHost": null}))));
     }
 }

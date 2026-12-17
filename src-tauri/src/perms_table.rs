@@ -29,7 +29,7 @@ pub const APP_COMMANDS: &[(&str, &[&str])] = &[
         "ssh",
         &[
             "ssh_connect", "ssh_send", "ssh_resize", "ssh_disconnect", "ssh_forget_password", "ssh_has_password", "ssh_tunnel_open",
-            "ssh_tunnel_close", "ssh_tunnel_running", "tunnel_bg_start", "tunnel_bg_stop", "tunnel_bg_list",
+            "ssh_tunnel_close", "ssh_tunnel_running", "ssh_tunnel_shared", "tunnel_bg_start", "tunnel_bg_stop", "tunnel_bg_list",
             "tunnel_bg_autostart_save", "tunnel_bg_known", "ssh_exec", "ssh_stat_start", "ssh_stat_stop", "ssh_docker_ps", "ssh_docker_rm",
             "ssh_shell_history", "ssh_sudo_fs", "ssh_fs_rmrf", "docker_fs_list", "docker_fs_home", "docker_fs_cd", "docker_fs_read", "docker_fs_get",
             "docker_fs_mkdir", "docker_fs_rm", "docker_fs_rmdir", "docker_fs_rename", "docker_fs_touch", "docker_fs_write", "sftp_open",
@@ -42,14 +42,14 @@ pub const APP_COMMANDS: &[(&str, &[&str])] = &[
         &[
             "redis_connect", "redis_disconnect", "redis_scan", "redis_key", "redis_set_string", "redis_del", "redis_dbsize", "redis_select",
             "redis_databases", "redis_info", "redis_save_password", "redis_get_password", "redis_forget_password", "ssh_tunnel_open",
-            "ssh_tunnel_close", "redis_cmd",
+            "ssh_tunnel_close", "ssh_tunnel_shared", "redis_cmd",
         ],
     ),
     (
         "db",
         &[
             "db_connect", "db_connect_cancel", "db_disconnect", "db_query", "db_cancel", "db_tables", "db_databases", "db_columns", "db_table_columns", "db_struct",
-            "db_save_password", "db_get_password", "db_forget_password", "ssh_tunnel_open", "ssh_tunnel_close", "write_text_file",
+            "db_save_password", "db_get_password", "db_forget_password", "ssh_tunnel_open", "ssh_tunnel_close", "ssh_tunnel_shared", "write_text_file",
         ],
     ),
     (

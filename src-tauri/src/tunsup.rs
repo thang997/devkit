@@ -69,6 +69,8 @@ struct Entry {
     state: TunState,
     /// Số lần cảnh báo "channel open failed" — hẹn giờ hạ cảnh báo chỉ áp dụng cho cảnh báo mới nhất.
     warn_seq: u64,
+    /// Cấu hình đang chạy — `shared_port` tìm tunnel cùng đích cho DB/Redis dùng chung.
+    cfg: TunnelCfg,
 }
 
 #[derive(Default)]
@@ -174,7 +176,7 @@ pub fn start(app: &AppHandle, cfg: TunnelCfg) {
     let old = {
         let mut map = sup.map.lock().unwrap();
         let st = TunState { id: cfg.id.clone(), status: "starting".into(), ..Default::default() };
-        map.insert(cfg.id.clone(), Entry { gen, child: None, state: st, warn_seq: 0 }).and_then(|e| e.child)
+        map.insert(cfg.id.clone(), Entry { gen, child: None, state: st, warn_seq: 0, cfg: cfg.clone() }).and_then(|e| e.child)
     };
     let app = app.clone();
     std::thread::spawn(move || {
@@ -363,6 +365,17 @@ pub fn tunnel_bg_start(app: AppHandle, cfg: TunnelCfg) {
 #[tauri::command]
 pub fn tunnel_bg_stop(app: AppHandle, id: String) {
     stop(&app, &id);
+}
+
+/// Tunnel nền đang chạy (running/warn) forward tới đúng đích của `cfg` (cùng server SSH, user, key, đích) → cổng local
+/// của nó. DB/Redis/MCP gọi trước khi tự mở tunnel phụ: dùng chung thay vì thêm một tiến trình ssh + kết nối SSH nữa
+/// (trước đây người dùng bật tunnel 3306 rồi mở DB qua SSH → hai ssh.exe tới cùng đích).
+#[tauri::command]
+pub fn ssh_tunnel_shared(state: State<TunSup>, cfg: TunnelCfg) -> Option<u16> {
+    let map = state.map.lock().unwrap();
+    map.values()
+        .find(|e| matches!(e.state.status.as_str(), "running" | "warn") && e.cfg.same_forward(&cfg))
+        .map(|e| e.cfg.local_port)
 }
 
 /// Trạng thái mọi tunnel nền (cửa sổ SSH mở sau gọi để hiện đúng).

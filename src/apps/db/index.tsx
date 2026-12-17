@@ -32,6 +32,7 @@ import { JsonTree } from "../../shell/JsonTree";
 import { filterRowIdx, numericMask, parseJsonCell, toCsv } from "./gridView";
 import { loadQTabs, newQTabId, nextQueryName, storeQTabs, type QTab, type QTabsState } from "./queryTabs";
 import { lazy, Suspense } from "react";
+import { sharedTunnelPort, type ForwardCfg } from "../../shell/sharedTunnel";
 // Sơ đồ ER tải lười (chỉ khi mở) để không làm nặng chunk app DB.
 const ErDiagram = lazy(() => import("./ErDiagram").then((m) => ({ default: m.ErDiagram })));
 
@@ -76,18 +77,23 @@ async function dbConnectMaybeTunnel(conn: Conn, password: string, attempt: ConnA
     return { id, tunnelId: null };
   }
   const s = conn.ssh!;
-  const localPort = 40000 + Math.floor(Math.random() * 20000);
-  const tunnelId = `db:${conn.id}:${localPort}`;
-  await invoke("ssh_tunnel_open", {
-    cfg: {
-      id: tunnelId, host: s.host, port: s.port || 22, user: s.user, keyPath: s.keyPath,
-      kind: "L", localPort, remoteHost: conn.host || "127.0.0.1", remotePort: conn.port ?? DRIVERS[conn.driver].port ?? 5432,
-    },
-  });
-  // Ghi ngay để cleanup lúc đóng tab/window đóng được tunnel này.
-  attempt.tunnelId = tunnelId;
+  const fwd: ForwardCfg = {
+    id: "", host: s.host, port: s.port || 22, user: s.user, keyPath: s.keyPath,
+    kind: "L", localPort: 40000 + Math.floor(Math.random() * 20000),
+    remoteHost: conn.host || "127.0.0.1", remotePort: conn.port ?? DRIVERS[conn.driver].port ?? 5432,
+  };
+  fwd.id = `db:${conn.id}:${fwd.localPort}`;
+  // Tunnel nền của app SSH đã forward tới đúng DB này → dùng chung (không mở thêm ssh.exe), không đóng khi ngắt.
+  const shared = await sharedTunnelPort(fwd);
+  const localPort = shared ?? fwd.localPort;
+  const tunnelId = shared == null ? fwd.id : null;
+  if (tunnelId) {
+    await invoke("ssh_tunnel_open", { cfg: fwd });
+    // Ghi ngay để cleanup lúc đóng tab/window đóng được tunnel này.
+    attempt.tunnelId = tunnelId;
+  }
   if (attempt.cancelled) {
-    await invoke("ssh_tunnel_close", { id: tunnelId }).catch(() => {});
+    if (tunnelId) await invoke("ssh_tunnel_close", { id: tunnelId }).catch(() => {});
     attempt.tunnelId = null;
     throw new Error(CANCELLED);
   }
@@ -112,7 +118,7 @@ async function dbConnectMaybeTunnel(conn: Conn, password: string, attempt: ConnA
       await new Promise((r) => setTimeout(r, 400));
     }
   }
-  await invoke("ssh_tunnel_close", { id: tunnelId }).catch(() => {});
+  if (tunnelId) await invoke("ssh_tunnel_close", { id: tunnelId }).catch(() => {});
   attempt.tunnelId = null;
   throw lastErr;
 }

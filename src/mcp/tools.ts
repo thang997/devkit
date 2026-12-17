@@ -8,6 +8,7 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { cmdKind } from "../apps/ssh/cmdKind";
+import { sharedTunnelPort, type ForwardCfg } from "../shell/sharedTunnel";
 
 type Json = Record<string, unknown>;
 export interface ToolDef {
@@ -74,12 +75,15 @@ async function dbConnect(c: DbConn, fresh = false): Promise<string> {
   let cfg: Json = { ...c, password };
   let tunnelId: string | null = null;
   if (c.ssh?.enabled && c.driver !== "sqlite") {
-    const localPort = 40000 + Math.floor(Math.random() * 20000);
-    tunnelId = `db:mcp:${c.id}:${localPort}`;
-    await invoke("ssh_tunnel_open", {
-      cfg: { id: tunnelId, host: c.ssh.host, port: c.ssh.port || 22, user: c.ssh.user, keyPath: c.ssh.keyPath, kind: "L", localPort, remoteHost: c.host || "127.0.0.1", remotePort: c.port ?? DEFAULT_PORT[c.driver] ?? 5432 },
-    });
-    cfg = { ...cfg, host: "127.0.0.1", port: localPort };
+    const lp = 40000 + Math.floor(Math.random() * 20000);
+    const fwd: ForwardCfg = { id: `db:mcp:${c.id}:${lp}`, host: c.ssh.host, port: c.ssh.port || 22, user: c.ssh.user, keyPath: c.ssh.keyPath, kind: "L", localPort: lp, remoteHost: c.host || "127.0.0.1", remotePort: c.port ?? DEFAULT_PORT[c.driver] ?? 5432 };
+    // Tunnel nền của app SSH đã tới đúng đích → dùng chung, không đóng.
+    const shared = await sharedTunnelPort(fwd);
+    if (shared == null) {
+      tunnelId = fwd.id;
+      await invoke("ssh_tunnel_open", { cfg: fwd });
+    }
+    cfg = { ...cfg, host: "127.0.0.1", port: shared ?? lp };
   }
   let last: unknown;
   for (let i = 0; i < (tunnelId ? 10 : 1); i++) {
@@ -163,12 +167,14 @@ async function redisConnect(c: RedisConn, fresh = false): Promise<string> {
   let cfg: Json = { ...c, password };
   let tunnelId: string | null = null;
   if (c.ssh?.enabled) {
-    const localPort = 40000 + Math.floor(Math.random() * 20000);
-    tunnelId = `redis:mcp:${c.id}:${localPort}`;
-    await invoke("ssh_tunnel_open", {
-      cfg: { id: tunnelId, host: c.ssh.host, port: c.ssh.port || 22, user: c.ssh.user, keyPath: c.ssh.keyPath, kind: "L", localPort, remoteHost: c.host || "127.0.0.1", remotePort: c.port || 6379 },
-    });
-    cfg = { ...cfg, host: "127.0.0.1", port: localPort };
+    const lp = 40000 + Math.floor(Math.random() * 20000);
+    const fwd: ForwardCfg = { id: `redis:mcp:${c.id}:${lp}`, host: c.ssh.host, port: c.ssh.port || 22, user: c.ssh.user, keyPath: c.ssh.keyPath, kind: "L", localPort: lp, remoteHost: c.host || "127.0.0.1", remotePort: c.port || 6379 };
+    const shared = await sharedTunnelPort(fwd);
+    if (shared == null) {
+      tunnelId = fwd.id;
+      await invoke("ssh_tunnel_open", { cfg: fwd });
+    }
+    cfg = { ...cfg, host: "127.0.0.1", port: shared ?? lp };
   }
   let last: unknown;
   for (let i = 0; i < (tunnelId ? 10 : 1); i++) {
