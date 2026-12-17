@@ -938,6 +938,9 @@
     "closeTab": "Close tab"
   },
   "shell": {
+    "jsonItems": "{n} items",
+    "jsonFields": "{n} fields",
+    "jsonShowMore": "Show {n} more ({rest} left)",
     "unsavedTitle": "Unsaved changes",
     "save": "Save",
     "dontSave": "Don't save",

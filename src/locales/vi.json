@@ -938,6 +938,9 @@
     "closeTab": "Đóng tab"
   },
   "shell": {
+    "jsonItems": "{n} mục",
+    "jsonFields": "{n} trường",
+    "jsonShowMore": "Hiện thêm {n} (còn {rest})",
     "unsavedTitle": "Chưa lưu",
     "save": "Lưu",
     "dontSave": "Không lưu",
