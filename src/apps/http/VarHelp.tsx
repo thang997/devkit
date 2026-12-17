@@ -30,8 +30,9 @@ const SECTIONS: { title: TKey; rows: Row[] }[] = [
     rows: [
       ["🔑", "http.vhWhereGlobal"],
       ["Folder", "http.vhWhereFolder"],
+      ["Environment", "http.vhWhereEnv"],
       ["Vars", "http.vhWhereVarsTab"],
-      ["folder › 🔑 › $", "http.vhOrder"],
+      ["folder › env › 🔑 › $", "http.vhOrder"],
     ],
   },
   {
@@ -40,8 +41,9 @@ const SECTIONS: { title: TKey; rows: Row[] }[] = [
       ['setFolderVar("token", json.accessToken)', "http.vhSetFolder"],
       ['setGlobalVar("token", json.accessToken)', "http.vhSetGlobal"],
       ['setVar("token", json.accessToken)', "http.vhSetVar"],
+      ['pm.environment.set("token", json.accessToken)', "http.vhSetEnv"],
       ['getVar("token")', "http.vhGetVar"],
-      ["crypto.randomUUID()", "http.vhJsGuid"],
+      ['pm.variables.replaceIn("{{$guid}}")', "http.vhJsGuid"],
       ["Math.floor(Date.now() / 1000)", "http.vhJsTs"],
     ],
   },

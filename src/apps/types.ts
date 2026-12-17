@@ -9,6 +9,12 @@ export interface Tab {
   payload: Record<string, unknown>;
   /** Tô viền cảnh báo (vd. host prod). */
   danger?: boolean;
+  /** Chữ hiện trên thanh tab thay cho `title` (title vẫn là tooltip + tên trong hộp hỏi). Tuỳ chọn. */
+  label?: string;
+  /** Nhãn nhỏ đứng trước chữ tab (vd. method HTTP) + class màu. Tuỳ chọn. */
+  badge?: { text: string; className?: string };
+  /** Chấm "chưa lưu" cạnh chữ tab. Tuỳ chọn. */
+  dirty?: boolean;
 }
 
 export type AppId = "git" | "http" | "ssh" | "tools" | "db" | "redis" | "registry" | "translate" | "pdf" | "editor" | "vtrans" | "settings";

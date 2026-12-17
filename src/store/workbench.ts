@@ -58,7 +58,7 @@ interface WorkbenchState {
   openTab: (tab: Tab) => void;
   closeTab: (id: string) => void;
   /** Đổi tiêu đề / payload / cờ của tab (vd. Editor thêm dấu "●" khi chưa lưu, đổi tên sau "Lưu thành"). */
-  updateTab: (id: string, patch: Partial<Pick<Tab, "title" | "payload" | "danger">>) => void;
+  updateTab: (id: string, patch: Partial<Pick<Tab, "title" | "payload" | "danger" | "label" | "badge" | "dirty">>) => void;
   /** Đóng mọi tab khác trong cùng app, giữ lại tab `id`. */
   closeOtherTabs: (id: string) => void;
   /** Đóng toàn bộ tab của một app. */

@@ -24,7 +24,7 @@ pub const APP_COMMANDS: &[(&str, &[&str])] = &[
             "git_reveal",
         ],
     ),
-    ("http", &["http_send", "http_cancel", "http_read_file", "http_read_dir"]),
+    ("http", &["http_send", "http_cancel", "http_read_file", "http_read_dir", "write_text_file"]),
     (
         "ssh",
         &[

@@ -207,6 +207,9 @@ input::placeholder, textarea::placeholder { color: #7d8590; } /* 5:1 trên --bg-
 .tab.danger { border-bottom-color: var(--danger); }
 .tab .x { border: none; background: none; padding: 0 4px; opacity: .5; border-radius: 3px; }
 .tab .x:hover { opacity: 1; background: var(--line); }
+/* Tab tuỳ chọn: nhãn nhỏ trước chữ (method HTTP, màu theo .m-*) + chấm "chưa lưu" (Tab.badge / Tab.dirty). */
+.tab-badge { flex: none; font-size: 10px; font-weight: 700; }
+.tab-dirty { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--fg); opacity: .7; }
 
 .workspace { flex: 1; min-height: 0; background: var(--bg-2); position: relative; }
 .tab-host { position: absolute; inset: 0; overflow: auto; }

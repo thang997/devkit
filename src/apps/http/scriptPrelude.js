@@ -11,6 +11,7 @@ var getVar = function (n) { return __host("get", String(n)); };
 var setVar = function (n, v) { __host("set", String(n), __str(v)); };
 var setFolderVar = function (n, v) { __host("setFolder", String(n), __str(v)); };
 var setGlobalVar = function (n, v) { __host("setGlobal", String(n), __str(v)); };
+var __setEnv = function (n, v) { __host("setEnv", String(n), __str(v)); };
 var __setCollection = function (n, v) { __host("setCollection", String(n), __str(v)); };
 var __unset = function (n) { __host("unset", String(n)); };
 var vars = __merged();
@@ -129,7 +130,7 @@ var pm = (function () {
     to: { have: { status: function (code) { if (r.status !== code) throw new Error("expected status " + code + " but got " + r.status); } } },
   };
   return {
-    environment: scope,
+    environment: __scope(__setEnv),
     collectionVariables: __scope(__setCollection),
     globals: scope,
     variables: scope,

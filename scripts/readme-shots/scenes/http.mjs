@@ -63,6 +63,14 @@ export const scenes = [
     query: "?app=http",
     storage: {
       "devstation.http.collections": collections,
+      "devstation.http.envs": {
+        list: [
+          { id: "env-local", name: "Local", kind: "dev", vars: { baseUrl: "http://localhost:8080" } },
+          { id: "env-stg", name: "Staging", kind: "staging", vars: { baseUrl: "https://stg.api.example.com" } },
+          { id: "env-prod", name: "Production", kind: "prod", vars: { baseUrl: "https://api.example.com" } },
+        ],
+        active: "env-stg",
+      },
       "devstation.http.vars": { baseUrl: "https://api.example.com", token: "eyJhbGciOiJIUzI1NiJ9.demo.signature", orderId: "ord_7Kq2xM9p" },
     },
     handlers: () => {
@@ -117,7 +125,7 @@ export const scenes = [
       await sleep(200);
       const send = await until(() => vis("button.primary").find((b) => /Send/.test(b.textContent)));
       click(send);
-      await until(() => vis(".res-status").length);
+      await until(() => vis(".res-badge").length);
     `,
     wait: 800,
   },

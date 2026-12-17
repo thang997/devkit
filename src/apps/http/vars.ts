@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { t } from "../../store/lang";
 import { runSandboxed, syntaxCheck, type HostFn } from "./scriptEngine";
+import { activeEnvVars, setActiveEnvVar } from "./envs";
 
 /** Biến môi trường dùng chung cho mọi request: thay {{tên}} lúc gửi, set bằng Script sau response. */
 const KEY = "devstation.http.vars";
@@ -92,13 +93,17 @@ export interface FolderScope {
   setFolder: (name: string, value: string | null, where: "owner" | "nearest" | "root") => boolean;
 }
 
-/** Hàm `__host` cho máy script: đọc = biến chung bị biến thư mục đè; ghi = vào thư mục đang có biến đó, không có thì biến chung. */
+/**
+ * Hàm `__host` cho máy script: đọc = biến chung ‹ environment đang chọn ‹ biến thư mục (gần nhất thắng);
+ * ghi = vào thư mục đang có biến đó → environment đang có biến đó → biến chung (tránh ghi chỗ thấp rồi bị lớp trên che).
+ */
 function scriptHost(scope: FolderScope | undefined, onSet: () => void): HostFn {
-  const merged = () => ({ ...vars, ...(scope?.folderVars() ?? {}) });
-  const write = (name: string, val: string, fallback: "owner" | "nearest" | "root") => {
+  const merged = () => ({ ...vars, ...activeEnvVars(), ...(scope?.folderVars() ?? {}) });
+  const write = (name: string, val: string, fallback: "owner" | "nearest" | "root" | "env") => {
     onSet();
     if (scope?.setFolder(name, val, "owner")) return;
-    if (fallback !== "owner" && scope?.setFolder(name, val, fallback)) return;
+    if ((fallback === "env" || name in activeEnvVars()) && setActiveEnvVar(name, val)) return;
+    if ((fallback === "nearest" || fallback === "root") && scope?.setFolder(name, val, fallback)) return;
     setVar(name, val);
   };
   return (op, a, b) => {
@@ -106,12 +111,18 @@ function scriptHost(scope: FolderScope | undefined, onSet: () => void): HostFn {
       case "merged": return JSON.stringify(merged());
       case "get": return merged()[a] ?? "";
       case "set": write(a, b, "owner"); return "";
+      /** pm.environment.set: environment đang chọn (không chọn → như setVar). */
+      case "setEnv": write(a, b, "env"); return "";
       /** Thư mục gần nhất chứa request (request chưa lưu vào thư mục → biến chung). */
       case "setFolder": write(a, b, "nearest"); return "";
       case "setCollection": write(a, b, "root"); return "";
-      /** Luôn ghi vào biến chung 🔑 (bỏ qua biến thư mục). */
+      /** Luôn ghi vào biến chung 🔑 (bỏ qua biến thư mục / environment). */
       case "setGlobal": onSet(); setVar(a, b); return "";
-      case "unset": if (!scope?.setFolder(a, null, "owner")) removeVar(a); return "";
+      case "unset":
+        if (scope?.setFolder(a, null, "owner")) return "";
+        if (a in activeEnvVars() && setActiveEnvVar(a, null)) return "";
+        removeVar(a);
+        return "";
       case "dyn": return dynamicVar(a) ?? "";
       case "log": console.log("[http script]", a); return "";
       default: return "";

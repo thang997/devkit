@@ -9,8 +9,8 @@ export interface ExtractRule {
   from: ExtractFrom;
   /** JSON: đường dẫn `data.token`, `items[0].id`, `$.a.b`; header: tên header; status: bỏ qua. */
   path: string;
-  /** Lưu vào biến chung 🔑 hay biến của thư mục chứa request. */
-  scope: "global" | "folder";
+  /** Lưu vào biến chung 🔑, biến của thư mục chứa request, hay environment đang chọn. */
+  scope: "global" | "folder" | "env";
 }
 
 export const newRule = (): ExtractRule => ({ on: true, name: "", from: "json", path: "", scope: "global" });
@@ -25,7 +25,7 @@ export function asRules(v: unknown): ExtractRule[] {
       name: typeof r.name === "string" ? r.name : "",
       from: r.from === "header" || r.from === "status" ? r.from : "json",
       path: typeof r.path === "string" ? r.path : "",
-      scope: r.scope === "folder" ? "folder" : "global",
+      scope: r.scope === "folder" || r.scope === "env" ? r.scope : "global",
     }));
 }
 
@@ -93,4 +93,11 @@ export function runRules(rules: ExtractRule[], resp: RespLike): { got: { rule: E
     else got.push({ rule: r, value });
   }
   return { got, missing };
+}
+
+/** Tên biến gợi ý từ đường dẫn JSON: khoá cuối không phải chỉ số (`data.accessToken` → accessToken, `items[0]` → items). */
+export function suggestVarName(path: string): string {
+  const segs = splitPath(path).filter((x) => !/^-?\d+$/.test(x));
+  const last = segs[segs.length - 1] ?? "";
+  return /^[\w.$-]+$/.test(last) ? last : last.replace(/[^\w.$-]+/g, "_").replace(/^_+|_+$/g, "") || "value";
 }
