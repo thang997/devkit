@@ -32,11 +32,24 @@ export const scenes = [
       "devstation.ssh.hosts": hosts,
       "devstation.ssh.tunnels": tunnels,
       "devstation.ssh.tunnelFolders": [],
+      "devstation.ssh.snippets": [
+        { id: "sn1", label: "", cmd: "docker ps" },
+        { id: "sn2", label: "", cmd: "tail -f logs/api.log" },
+        { id: "sn3", label: "", cmd: "systemctl status nginx" },
+        { id: "sn4", label: "", cmd: "df -h" },
+      ],
       "split.sidebar": "310",
       "split.ssh-files": "340",
     },
     handlers: () => {
       window.isTauri = true; // api.ts kiểm isTauri() trước khi gọi lệnh
+      // "Gần đây" cần mốc giờ tương đối với lúc chụp → ghi ở đây (chạy trong trang trước khi app nạp).
+      const now = Date.now();
+      localStorage.setItem("devstation.ssh.recent", JSON.stringify([
+        { hostId: "h1", user: "deploy", host: "10.0.1.11", port: 22, keyPath: "", ts: now - 2 * 60e3 },
+        { hostId: "h8", user: "ubuntu", host: "10.0.9.31", port: 22, keyPath: "", ts: now - 3 * 3600e3 },
+        { hostId: "adhoc:root@203.0.113.7:22", user: "root", host: "203.0.113.7", port: 22, keyPath: "", ts: now - 26 * 3600e3 },
+      ]));
       const d = (name, size, mtime, perms = "drwxr-xr-x") => ({ name, kind: "dir", size, mtime, perms, linkTarget: null });
       const f = (name, size, mtime, perms = "-rw-r--r--") => ({ name, kind: "file", size, mtime, perms, linkTarget: null });
       return {
@@ -48,21 +61,21 @@ export const scenes = [
         sftp_open: "sf1",
         sftp_home: "/home/deploy",
         sftp_list: () => [
-          d(".cache", 4096, "Dec 10 09:12"),
-          d(".config", 4096, "Nov 28 14:03"),
-          d(".ssh", 4096, "Oct 02 08:44", "drwx------"),
-          d("app", 4096, "Dec 15 10:21"),
-          d("backups", 4096, "Dec 14 02:00"),
-          d("logs", 4096, "Dec 15 10:24"),
-          d("releases", 4096, "Dec 15 10:20"),
-          f(".bash_history", 18432, "Dec 15 10:24", "-rw-------"),
-          f(".bashrc", 3771, "Oct 02 08:40"),
-          f(".profile", 807, "Oct 02 08:40"),
-          f("deploy.sh", 2214, "Dec 12 16:37", "-rwxr-xr-x"),
-          f("docker-compose.yml", 1873, "Dec 15 10:19"),
-          f(".env", 512, "Dec 15 10:19", "-rw-------"),
-          f("nginx.conf", 4096, "Dec 01 11:05"),
-          f("README.md", 1290, "Nov 20 09:30"),
+          d(".cache", 4096, "2026/12/10 09:12"),
+          d(".config", 4096, "2026/11/28 14:03"),
+          d(".ssh", 4096, "2026/10/02 08:44", "drwx------"),
+          d("app", 4096, "2026/12/15 10:21"),
+          d("backups", 4096, "2026/12/14 02:00"),
+          d("logs", 4096, "2026/12/15 10:24"),
+          d("releases", 4096, "2026/12/15 10:20"),
+          f(".bash_history", 18432, "2026/12/15 10:24", "-rw-------"),
+          f(".bashrc", 3771, "2026/10/02 08:40"),
+          f(".profile", 807, "2026/10/02 08:40"),
+          f("deploy.sh", 2214, "2026/12/12 16:37", "-rwxr-xr-x"),
+          f("docker-compose.yml", 1873, "2026/12/15 10:19"),
+          f(".env", 512, "2026/12/15 10:19", "-rw-------"),
+          f("nginx.conf", 4096, "2026/12/01 11:05"),
+          f("README.md", 1290, "2026/11/20 09:30"),
         ],
       };
     },

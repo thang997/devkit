@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "
 import {
   ArrowUp, Check, Container, Copy, CornerLeftUp, Database, Disc, Download, Eye, File, FileArchive, FileAudio,
   FileCode, FileCog, FileImage, FilePlus, FileSpreadsheet, FileText, FileVideo, Folder, FolderOpen, FolderPlus,
-  GitBranch, Globe, Hammer, KeyRound, Link, Lock, Package, Pencil, Plus, Presentation, RefreshCw, Save, Trash2, Upload, X,
+  GitBranch, Globe, Hammer, KeyRound, Link, Lock, Package, Pencil, Plus, Presentation, RefreshCw, Save, Search, Trash2, Upload, X,
   type LucideIcon,
 } from "lucide-react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
@@ -12,9 +12,10 @@ import { Modal } from "../../shell/Modal";
 import { ContextMenu, type CtxItem } from "../../shell/ContextMenu";
 import { confirmDialog } from "../../shell/confirm";
 import { listNav, rowKey } from "../../shell/listNav";
-import { useT } from "../../store/lang";
+import { useLang, useT } from "../../store/lang";
 import { Loading, Spinner } from "../../shell/Loading";
-import { sftp, errText, isPermDenied, sshRmrf, sudoFs, type FsDriver, type SftpCfg, type SftpEntry, type SftpPreview } from "./api";
+import { sftp, errText, isPermDenied, sshRmrf, stageFile, sudoFs, unstageFile, type FsDriver, type SftpCfg, type SftpEntry, type SftpPreview } from "./api";
+import { crumbs, fmtMtime, matchName } from "./sftpFormat";
 
 /** Chặn preview ở ~2MB — file lớn hơn chỉ cho Download. */
 const PREVIEW_MAX = 2 * 1024 * 1024;
@@ -138,7 +139,7 @@ interface SftpRowApi {
   del: (e: SftpEntry) => void;
 }
 
-const SftpRow = memo(function SftpRow({ e, sel, api }: { e: SftpEntry; sel: boolean; api: { current: SftpRowApi } }) {
+const SftpRow = memo(function SftpRow({ e, sel, time, api }: { e: SftpEntry; sel: boolean; time: string; api: { current: SftpRowApi } }) {
   return (
     <div
       className={`sftp-row ${sel ? "sel" : ""}`}
@@ -158,7 +159,7 @@ const SftpRow = memo(function SftpRow({ e, sel, api }: { e: SftpEntry; sel: bool
       <FileIcon entry={e} />
       <span className="grow ellipsis">{e.name}</span>
       <span className="muted small sftp-size">{e.kind === "dir" ? "" : human(e.size)}</span>
-      <span className="muted small sftp-time ellipsis">{e.mtime}</span>
+      <span className="muted small sftp-time ellipsis" title={e.mtime}>{time}</span>
     </div>
   );
 });
@@ -225,6 +226,15 @@ export const SftpPanel = memo(function SftpPanel({
   const [mkFileDir, setMkFileDir] = useState<string | null>(null);
   const [mkFileName, setMkFileName] = useState("");
   const [busy, setBusy] = useState(false);
+  /** Nhãn của thao tác đang chạy (upload kéo-thả hiện tên file + %); rỗng = "Working…". */
+  const [busyLabel, setBusyLabel] = useState("");
+  /** Lọc file theo tên (xoá khi đổi thư mục). */
+  const [filter, setFilter] = useState("");
+  /** Đang sửa đường dẫn dạng chữ (click chỗ trống của breadcrumb / Ctrl+L). */
+  const [editPath, setEditPath] = useState(false);
+  /** Đang kéo file từ Explorer vào panel. */
+  const [dropOver, setDropOver] = useState(false);
+  const lang = useLang();
   const homeRef = useRef("/");
   const cwdRef = useRef("/");
   cwdRef.current = cwd;
@@ -288,6 +298,8 @@ export const SftpPanel = memo(function SftpPanel({
     if (sid) void load(sid, cwd);
     setPathEdit(cwd);
     setSel(null);
+    setFilter("");
+    setEditPath(false);
   }, [sid, cwd, load]);
 
   const go = (path: string) => setCwd(path || "/");
@@ -389,18 +401,23 @@ export const SftpPanel = memo(function SftpPanel({
     }
   };
 
+  /** Đưa một file local lên thư mục `dir` với tên `name` (thiếu quyền → hỏi rồi làm bằng sudo). */
+  const putLocal = async (id: string, dir: string, local: string, name: string) => {
+    const dest = joinPath(dir, name);
+    await viaSudo(dest, () => drv.put(id, local, dest), async () => {
+      const tmp = tmpPath(name);
+      await drv.put(id, local, tmp);
+      await sudoFs(cfg, "install", tmp, dest);
+    });
+  };
+
   const upload = async () => {
     if (!sid) return;
     const local = await openDialog({ multiple: false });
     if (typeof local !== "string") return;
     setBusy(true);
     try {
-      const dest = joinPath(cwd, baseName(local));
-      await viaSudo(dest, () => drv.put(sid, local, dest), async () => {
-        const tmp = tmpPath(baseName(local));
-        await drv.put(sid, local, tmp);
-        await sudoFs(cfg, "install", tmp, dest);
-      });
+      await putLocal(sid, cwd, local, baseName(local));
       await load(sid, cwd);
     } catch (er) {
       setErr(errText(er));
@@ -408,6 +425,40 @@ export const SftpPanel = memo(function SftpPanel({
       setBusy(false);
     }
   };
+
+  /** Kéo-thả file từ Explorer: chép byte vào file tạm phía Rust → put lên thư mục đang mở → xoá file tạm.
+   *  Thư mục kéo vào bị bỏ qua (báo lỗi) — sftp chỉ put từng file. */
+  const uploadDropped = async (files: File[], dirs: string[]) => {
+    if (!sid || busy) return;
+    const dir = cwd;
+    const errs: string[] = dirs.map((d) => tr("ssh.dropFolderUnsupported", { name: d }));
+    setBusy(true);
+    setErr("");
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        const label = (r: number) => tr("ssh.uploadingFile", { name: f.name, i: i + 1, n: files.length, pct: Math.round(r * 100) });
+        setBusyLabel(label(0));
+        let local = "";
+        try {
+          local = await stageFile(f, (r) => setBusyLabel(label(r * 0.5)));
+          setBusyLabel(label(0.5));
+          await putLocal(sid, dir, local, f.name);
+        } catch (er) {
+          errs.push(`${f.name}: ${errText(er)}`);
+        } finally {
+          if (local) void unstageFile(local);
+        }
+      }
+      if (cwdRef.current === dir) await load(sid, dir);
+    } finally {
+      setBusy(false);
+      setBusyLabel("");
+      if (errs.length) setErr(errs.join("\n"));
+    }
+  };
+  const canDrop = !noUpload && !!sid;
+  const hasFiles = (ev: React.DragEvent) => ev.dataTransfer.types.includes("Files");
 
   const del = async (e: SftpEntry) => {
     if (!sid) return;
@@ -549,12 +600,33 @@ export const SftpPanel = memo(function SftpPanel({
     );
   }
 
+  const shown = filter.trim() ? entries.filter((e) => matchName(e.name, filter)) : entries;
+  const path = crumbs(cwd);
+  const startEditPath = () => { setPathEdit(cwd); setEditPath(true); };
+
   return (
     <div
-      className="sftp-panel"
+      className={`sftp-panel ${dropOver ? "drop-over" : ""}`}
       // Nhận focus khi click vào chỗ không bấm được trong panel (thanh tiêu đề, vùng trống) → Backspace vẫn lên thư mục cha.
       tabIndex={-1}
+      onDragOver={(ev) => { if (!canDrop || !hasFiles(ev)) return; ev.preventDefault(); ev.dataTransfer.dropEffect = "copy"; if (!dropOver) setDropOver(true); }}
+      onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) setDropOver(false); }}
+      onDrop={(ev) => {
+        if (!canDrop || !hasFiles(ev)) return;
+        ev.preventDefault();
+        setDropOver(false);
+        const files: File[] = [];
+        const dirs: string[] = [];
+        const items = Array.from(ev.dataTransfer.items ?? []);
+        Array.from(ev.dataTransfer.files).forEach((f, i) => {
+          const entry = items[i]?.webkitGetAsEntry?.();
+          if (entry?.isDirectory) dirs.push(f.name); else files.push(f);
+        });
+        void uploadDropped(files, dirs);
+      }}
       onKeyDown={(ev) => {
+        // Ctrl+L: sửa đường dẫn dạng chữ (như thanh địa chỉ Explorer).
+        if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "l") { ev.preventDefault(); startEditPath(); return; }
         // Backspace ở BẤT CỨ đâu trong panel (nút toolbar, khung danh sách, hàng…) → lên thư mục cha; ô nhập giữ Backspace để xoá chữ.
         if (ev.key !== "Backspace" || ev.defaultPrevented || ev.ctrlKey || ev.altKey || ev.metaKey) return;
         const t = ev.target as HTMLElement;
@@ -564,8 +636,38 @@ export const SftpPanel = memo(function SftpPanel({
       }}
     >
       <div className="sftp-bar">
-        <span className="sftp-title ellipsis">{title ?? tr("ssh.files")}</span>
-        <span className="grow" />
+        {title && <span className="sftp-title ellipsis">{title}</span>}
+        {editPath ? (
+          <form className="sftp-path" onSubmit={(e) => { e.preventDefault(); setEditPath(false); go(pathEdit.trim() || "/"); }}>
+            <input
+              autoFocus
+              className="mono"
+              aria-label={tr("ssh.currentPath")}
+              value={pathEdit}
+              spellCheck={false}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => setPathEdit(e.target.value)}
+              onBlur={() => setEditPath(false)}
+              onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setEditPath(false); } }}
+            />
+          </form>
+        ) : (
+          // Breadcrumb: bấm một đoạn = tới thư mục đó; bấm chỗ trống = sửa đường dẫn dạng chữ.
+          <nav
+            className="sftp-crumbs mono"
+            aria-label={tr("ssh.currentPath")}
+            title={`${cwd} · ${tr("ssh.clickToEditPath")}`}
+            onClick={(e) => { if (e.target === e.currentTarget) startEditPath(); }}
+          >
+            {path.map((c, i) => (
+              <span key={c.path} className={`sftp-crumb-wrap ${i === path.length - 1 ? "last" : ""}`}>
+                {i > 1 && <span className="sftp-crumb-sep">/</span>}
+                <button type="button" className="sftp-crumb" title={c.path} onClick={() => { if (c.path !== cwd) go(c.path); }}>{c.name}</button>
+              </span>
+            ))}
+            <button type="button" className="icon-btn sftp-crumb-edit" title={`${tr("ssh.editPath")} (Ctrl+L)`} aria-label={tr("ssh.editPath")} onClick={startEditPath}><Pencil /></button>
+          </nav>
+        )}
         <button className="icon-btn" title={`${tr("ssh.up")} (Backspace)`} disabled={cwd === "/"} onClick={() => rowApi.current.up()}><ArrowUp /></button>
         <button className="icon-btn" title={tr("ssh.refresh2")} onClick={() => sid && void load(sid, cwd)}><RefreshCw /></button>
         <button className="icon-btn" title={tr("ssh.newFolder")} onClick={() => { setMkName(""); setMkOpen(true); }}><FolderPlus /></button>
@@ -583,12 +685,25 @@ export const SftpPanel = memo(function SftpPanel({
         {!noUpload && <button className="icon-btn" title={tr("ssh.uploadFile")} onClick={() => void upload()}><Upload /></button>}
       </div>
 
-      <form
-        className="sftp-path"
-        onSubmit={(e) => { e.preventDefault(); go(pathEdit.trim() || "/"); }}
-      >
-        <input className="mono grow" aria-label={tr("ssh.currentPath")} value={pathEdit} onChange={(e) => setPathEdit(e.target.value)} spellCheck={false} />
-      </form>
+      <div className="sftp-filter">
+        <Search />
+        <input
+          value={filter}
+          placeholder={tr("ssh.filterFiles")}
+          aria-label={tr("ssh.filterFiles")}
+          spellCheck={false}
+          onChange={(e) => setFilter(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && filter) { e.preventDefault(); e.stopPropagation(); setFilter(""); }
+            if (e.key === "ArrowDown" || e.key === "Enter") {
+              const row = listRef.current?.querySelector<HTMLElement>(".sftp-row[data-name]");
+              if (row) { e.preventDefault(); row.focus(); setSel(row.dataset.name ?? null); if (e.key === "Enter") row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); }
+            }
+          }}
+        />
+        {filter && <span className="muted small">{shown.length}/{entries.length}</span>}
+        {filter && <button className="icon-btn" title={tr("ssh.clear")} aria-label={tr("ssh.clear")} onClick={() => setFilter("")}><X /></button>}
+      </div>
 
       {err && <div className="error-box pre sftp-err">{err}</div>}
 
@@ -625,7 +740,8 @@ export const SftpPanel = memo(function SftpPanel({
           )}
         </div>
         {!entries.length && <div className="muted small pad">{tr("ssh.emptyFolder")}</div>}
-        {entries.map((e) =>
+        {entries.length > 0 && !shown.length && <div className="muted small pad">{tr("ssh.noFileMatches", { q: filter.trim() })}</div>}
+        {shown.map((e) =>
           renaming === e.name ? (
             <div key={e.name} className="sftp-row" onClick={(ev) => ev.stopPropagation()}>
               <FileIcon entry={e} />
@@ -642,13 +758,21 @@ export const SftpPanel = memo(function SftpPanel({
               />
             </div>
           ) : (
-            <SftpRow key={e.name} e={e} sel={sel === e.name} api={rowApi} />
+            <SftpRow key={e.name} e={e} sel={sel === e.name} time={fmtMtime(e.mtime, lang)} api={rowApi} />
           ),
         )}
       </div>
       )}
 
-      {busy && <Loading variant="row" className="sftp-busy" label={tr("ssh.working")} />}
+      {busy && <Loading variant="row" className="sftp-busy" label={busyLabel || tr("ssh.working")} />}
+      {!noUpload && !busy && <div className="sftp-drop-hint"><Upload />{tr("ssh.dropToUploadHint")}</div>}
+      {dropOver && (
+        <div className="sftp-drop-overlay">
+          <Upload />
+          <span>{tr("ssh.dropToUpload")}</span>
+          <span className="mono small">{cwd}</span>
+        </div>
+      )}
 
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
 

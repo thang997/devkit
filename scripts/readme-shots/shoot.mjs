@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, "../../docs/screenshots");
 mkdirSync(out, { recursive: true });
-const BASE = "http://localhost:1430/";
+const BASE = process.env.SHOOT_BASE || "http://localhost:1430/";
 const W = 1440, H = 860;
 
 const argv = process.argv.slice(2);
