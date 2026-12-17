@@ -80,3 +80,38 @@ export function parseDiff(text: string): { head: string[]; files: DiffFile[] } {
   }
   return { head, files };
 }
+
+/** Một hàng của diff hai cột: hàng tiêu đề hunk / ghi chú chiếm cả bề rộng, còn lại trái = bản cũ, phải = bản mới. */
+export type SplitRow =
+  | { k: "hunk" | "note"; t: string }
+  | { k: "pair"; l?: DiffLine; r?: DiffLine };
+
+/**
+ * Ghép các dòng đã parse thành hàng hai cột (kiểu GitHub Desktop "Split"): dòng ngữ cảnh nằm cả hai bên; một
+ * chuỗi dòng xoá liền nhau rồi chuỗi dòng thêm liền sau được ghép cặp theo thứ tự (dòng sửa nằm ngang nhau),
+ * phần dư bên nào thì bên kia để trống.
+ */
+export function pairSplit(lines: DiffLine[]): SplitRow[] {
+  const rows: SplitRow[] = [];
+  let dels: DiffLine[] = [];
+  let adds: DiffLine[] = [];
+  const flush = () => {
+    const n = Math.max(dels.length, adds.length);
+    for (let i = 0; i < n; i++) rows.push({ k: "pair", l: dels[i], r: adds[i] });
+    dels = [];
+    adds = [];
+  };
+  for (const l of lines) {
+    if (l.k === "del") {
+      if (adds.length) flush(); // xoá sau thêm → nhóm mới
+      dels.push(l);
+    } else if (l.k === "add") adds.push(l);
+    else {
+      flush();
+      if (l.k === "ctx") rows.push({ k: "pair", l, r: l });
+      else rows.push({ k: l.k, t: l.t });
+    }
+  }
+  flush();
+  return rows;
+}

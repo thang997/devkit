@@ -23,6 +23,8 @@ export interface Status {
   merging: boolean;
   /** Số stash đang có (0 → không có gì để pop). */
   stashCount: number;
+  /** Lần fetch/pull gần nhất (unix giây, giờ sửa FETCH_HEAD) — null = chưa fetch / không xác định. */
+  fetchedAt?: number | null;
 }
 
 export interface Commit {
@@ -58,10 +60,10 @@ export const git = {
   findRepos: (dir: string) => call<string[]>("git_find_repos", { dir }),
   diff: (path: string, file: string, staged: boolean, untracked: boolean) =>
     call<string>("git_diff", { path, file, staged, untracked }),
-  fileDiff: (path: string, file: string, untracked: boolean) =>
-    call<string>("git_file_diff", { path, file, untracked }),
+  fileDiff: (path: string, file: string, untracked: boolean, ignoreWs = false) =>
+    call<string>("git_file_diff", { path, file, untracked, ignoreWs }),
   log: (path: string, limit = 200, skip = 0) => call<Commit[]>("git_log", { path, limit, skip }),
-  show: (path: string, hash: string) => call<string>("git_show", { path, hash }),
+  show: (path: string, hash: string, ignoreWs = false) => call<string>("git_show", { path, hash, ignoreWs }),
   undoCommit: (path: string) => call<string>("git_undo_commit", { path }),
   commitMessage: (path: string, hash: string) => call<string>("git_commit_message", { path, hash }),
   rewordHead: (path: string, message: string) => call<string>("git_reword_head", { path, message }),

@@ -255,6 +255,8 @@ pub struct Status {
     merging: bool,
     /// Số mục trong `git stash list` (0 → tắt nút Pop).
     stash_count: usize,
+    /// Lần fetch/pull gần nhất (unix giây, giờ sửa `FETCH_HEAD`) — None = chưa fetch lần nào / không xác định.
+    fetched_at: Option<i64>,
 }
 
 fn xy(s: &str) -> (char, char) {
@@ -330,6 +332,7 @@ pub async fn git_status(path: String) -> Result<Status, String> {
         let mut st = parse_status(&git(&path, &["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"]).await?);
         st.merging = gd.join("MERGE_HEAD").is_file();
         st.stash_count = stash_count_file(&gd);
+        st.fetched_at = fetched_at_file(&gd);
         return Ok(st);
     }
     let (text, merge, stash) = tokio::join!(
@@ -378,6 +381,14 @@ impl GitDirs {
     fn join(&self, f: &str) -> PathBuf {
         self.own.join(f)
     }
+}
+
+/// Giờ sửa `FETCH_HEAD` (gitdir riêng của worktree, không có thì commondir) = lần fetch/pull gần nhất.
+fn fetched_at_file(gd: &GitDirs) -> Option<i64> {
+    [gd.own.join("FETCH_HEAD"), gd.common.join("FETCH_HEAD")].iter().find_map(|p| {
+        let t = std::fs::metadata(p).ok()?.modified().ok()?;
+        Some(t.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64)
+    })
 }
 
 /// Số stash = số dòng reflog `logs/refs/stash` (đúng như `git stash list`); không có file = 0.
@@ -453,9 +464,14 @@ pub async fn git_diff(path: String, file: String, staged: bool, untracked: bool)
 
 /// Toàn bộ thay đổi của một file so với HEAD (gộp cả đã stage lẫn chưa stage) — cho giao diện kiểu GitHub Desktop.
 #[tauri::command]
-pub async fn git_file_diff(path: String, file: String, untracked: bool) -> Result<String, String> {
+pub async fn git_file_diff(path: String, file: String, untracked: bool, ignore_ws: Option<bool>) -> Result<String, String> {
+    // `-w`: bỏ qua mọi khác biệt khoảng trắng (nút "Ignore whitespace" ở đầu diff).
+    let ws: &[&str] = if ignore_ws.unwrap_or(false) { &["-w"] } else { &[] };
     if untracked {
-        let out = raw(&path, &["diff", "--no-index", "--", "/dev/null", &file]).await?;
+        let mut args = vec!["diff", "--no-index"];
+        args.extend_from_slice(ws);
+        args.extend(["--", "/dev/null", file.as_str()]);
+        let out = raw(&path, &args).await?;
         return match out.status.code() {
             Some(0) | Some(1) => Ok(lossy(&out.stdout)),
             _ => Err(err_text(&out)),
@@ -467,7 +483,10 @@ pub async fn git_file_diff(path: String, file: String, untracked: bool) -> Resul
     } else {
         "--cached"
     };
-    git(&path, &["diff", base, "--", file.as_str()]).await
+    let mut args = vec!["diff"];
+    args.extend_from_slice(ws);
+    args.extend([base, "--", file.as_str()]);
+    git(&path, &args).await
 }
 
 #[derive(Serialize)]
@@ -513,8 +532,13 @@ pub async fn git_log(path: String, limit: Option<u32>, skip: Option<u32>) -> Res
 }
 
 #[tauri::command]
-pub async fn git_show(path: String, hash: String) -> Result<String, String> {
-    git(&path, &["show", "--stat", "--patch", "--format=fuller", &hash]).await
+pub async fn git_show(path: String, hash: String, ignore_ws: Option<bool>) -> Result<String, String> {
+    let mut args = vec!["show", "--stat", "--patch", "--format=fuller"];
+    if ignore_ws.unwrap_or(false) {
+        args.push("-w");
+    }
+    args.push(&hash);
+    git(&path, &args).await
 }
 
 /// Toàn bộ message của commit HEAD (tiêu đề + thân).
