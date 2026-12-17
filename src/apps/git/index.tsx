@@ -18,7 +18,9 @@ import { Loading, Spinner } from "../../shell/Loading";
 import { rowKey } from "../../shell/listNav";
 import { git, errText, type Branch, type Commit, type FileChange, type GitAccount, type RemoteOp, type Status } from "./api";
 import { CommitView, FileDiff } from "./DiffParts";
-import { Archive, ArchiveRestore, ArrowDownToLine, ArrowUpFromLine, Check, Cloud, CloudDownload, Copy, Download, ExternalLink, EyeOff, FolderGit2, FolderOpen, GitBranch, GitBranchPlus, GitCommitHorizontal, GitMerge, History, LogIn, LogOut, Minus, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Settings, Trash2, Undo2, X } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowDownToLine, ArrowUpFromLine, Check, Cloud, CloudDownload, Copy, Download, Ellipsis, ExternalLink, EyeOff, FolderGit2, FolderOpen, GitBranch, GitBranchPlus, GitCommitHorizontal, GitMerge, History, LogIn, LogOut, Minus, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Settings, Trash2, Undo2, Upload, X } from "lucide-react";
+import { joinMessage, splitMessage, SUMMARY_LIMIT, syncState } from "./sync";
+import { useIgnoreWs } from "./diffPrefs";
 import { refreshAllSummaries, repoName, setSummaryFrom, useRepos, type Repo } from "./repos";
 import { initTrace, toggleTrace, traceDone, traceOn, traceStep } from "./trace";
 import { openRepoSettings, RepoSettingsHost } from "./RepoSettings";
@@ -189,52 +191,84 @@ interface CommitBoxApi {
   setMessage: (s: string) => void;
 }
 
-/** Ô message + nút Commit: state message nằm ở đây → gõ phím chỉ vẽ lại khối này. */
-const CommitBox = memo(function CommitBox({ api, suggestedMsg, branch, ready, checkedCount, showUndo, canUndo, undoShort, running }: {
+/** Ô commit kiểu GitHub Desktop: tiêu đề (đếm ký tự, vượt 72 thì cảnh báo) + mô tả + nút "Commit N file vào <nhánh>",
+ *  dưới là "Commit cuối · Hoàn tác". State chữ nằm ở đây → gõ phím chỉ vẽ lại khối này. */
+const CommitBox = memo(function CommitBox({ api, suggestedMsg, branch, ready, checkedCount, lastShort, lastSubject, showUndo, canUndo, running }: {
   api: { current: CommitBoxApi };
   suggestedMsg: string;
   branch: string | null;
   /** Đủ điều kiện commit (không bận, có file tick, không conflict) — chưa xét message. */
   ready: boolean;
   checkedCount: number;
+  /** Commit gần nhất (không có = repo chưa có commit → không hiện dòng "Commit cuối"). */
+  lastShort: string | undefined;
+  lastSubject: string | undefined;
+  /** Commit cuối chưa push → có nút Hoàn tác (reset --soft HEAD~1). */
   showUndo: boolean;
   canUndo: boolean;
-  undoShort: string | undefined;
   /** Thao tác của ô này đang chạy ("commit" / "undo") → vòng xoay trên đúng nút đó. */
   running: string;
 }) {
   const tr = useT();
-  const [message, setMessage] = useState("");
-  api.current.setMessage = setMessage;
-  const effectiveMsg = message.trim() || suggestedMsg;
-  const canCommit = ready && effectiveMsg !== "";
-  const commit = () => { if (canCommit) api.current.commit(effectiveMsg); };
+  const [summary, setSummary] = useState("");
+  const [desc, setDesc] = useState("");
+  api.current.setMessage = (m: string) => { const p = splitMessage(m); setSummary(p.summary); setDesc(p.description); };
+  const effSummary = summary.trim() || suggestedMsg;
+  const canCommit = ready && effSummary !== "";
+  const commit = () => { if (canCommit) api.current.commit(joinMessage(effSummary, desc)); };
+  const onKey = (e: React.KeyboardEvent) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commit(); } };
+  const len = summary.length;
+  const over = len > SUMMARY_LIMIT;
+  const label = !checkedCount
+    ? tr("git.commitNothing")
+    : branch
+      ? tr(checkedCount === 1 ? "git.commitOneFileTo" : "git.commitFilesTo", { n: checkedCount, branch })
+      : tr(checkedCount === 1 ? "git.commitOneFile" : "git.commitFilesN", { n: checkedCount });
   return (
-    <>
-      <textarea
-        className="commit-msg"
-        placeholder={suggestedMsg || `${tr("git.commitMessagePlaceholder")}${branch ? ` — ${tr("git.to2")} ${branch}` : ""}`}
-        value={message}
-        onChange={(e) => setMessage(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commit(); } }}
-      />
-      <div className="toolbar commit-actions">
-        {/* Chỉ hiện khi có commit chưa push để bỏ — không có thì giữ chỗ trống cho Commit. */}
-        {showUndo && (
-          <button
-            aria-busy={running === "undo" || undefined}
-            disabled={!canUndo}
-            onClick={() => api.current.undo()}
-            title={tr("git.undoLastCommitKeepChangesIn")}
-          >
-            <BusyIcon on={running === "undo"} icon={<Undo2 />} /><span className="ellipsis">{tr("git.undoCommit2")} {undoShort}</span>
-          </button>
-        )}
-        <button className="primary grow" aria-busy={running === "commit" || undefined} disabled={!canCommit} onClick={commit}>
-          <BusyIcon on={running === "commit"} icon={<GitCommitHorizontal />} /><span className="ellipsis">Commit{checkedCount ? ` ${checkedCount} ${tr("git.files")}` : ""}</span>
-        </button>
+    <div className="commit-box">
+      <div className={`commit-summary${over ? " over" : ""}`}>
+        <input
+          value={summary}
+          placeholder={suggestedMsg || tr("git.summaryPlaceholder")}
+          aria-label={tr("git.summaryPlaceholder")}
+          onChange={(e) => setSummary(e.target.value)}
+          onKeyDown={onKey}
+        />
+        <span className="commit-count" title={over ? tr("git.summaryTooLong", { n: len }) : tr("git.summaryCount", { n: len })}>{len}/{SUMMARY_LIMIT}</span>
       </div>
-    </>
+      <textarea
+        className="commit-desc"
+        placeholder={tr("git.descriptionPlaceholder")}
+        aria-label={tr("git.descriptionPlaceholder")}
+        value={desc}
+        onChange={(e) => setDesc(e.target.value)}
+        onKeyDown={onKey}
+      />
+      <button className="primary commit-btn" aria-busy={running === "commit" || undefined} disabled={!canCommit} onClick={commit} title={label}>
+        <BusyIcon on={running === "commit"} icon={<Check />} /><span className="ellipsis">{label}</span>
+      </button>
+      {lastShort && (
+        <div className="commit-last muted small">
+          <span className="ellipsis" title={lastSubject}>{tr("git.lastCommit")} <span className="mono">{lastShort}</span></span>
+          {showUndo ? (
+            <>
+              <span>·</span>
+              <button
+                className="link-btn"
+                aria-busy={running === "undo" || undefined}
+                disabled={!canUndo}
+                onClick={() => api.current.undo()}
+                title={tr("git.undoLastCommitKeepChangesIn")}
+              >
+                <BusyIcon on={running === "undo"} icon={<Undo2 />} />{tr("git.undo")}
+              </button>
+            </>
+          ) : (
+            <span className="commit-pushed" title={tr("git.lastCommitPushed")}><Cloud /></span>
+          )}
+        </div>
+      )}
+    </div>
   );
 });
 
@@ -250,7 +284,14 @@ function RepoView({ tab }: { tab: Tab }) {
   const [histMore, setHistMore] = useState(false);
   /** Lượt nạp lịch sử đầu tiên đã xong (repo lớn: `git log` về sau status vài giây → trước đó hiện Loading, không phải danh sách trống). */
   const [histLoaded, setHistLoaded] = useState(false);
-  const [selected, setSelected] = useState<Selected>(null);
+  /** Cột trái: tab Thay đổi | Lịch sử (thay cho khung History dưới đáy). Mỗi tab nhớ mục chọn riêng. */
+  const [leftTab, setLeftTab] = useState<"changes" | "history">("changes");
+  const [selFile, setSelFile] = useState<Selected>(null);
+  const [selCommit, setSelCommit] = useState<Selected>(null);
+  const selected: Selected = leftTab === "history" ? selCommit : selFile;
+  /** Bỏ chọn ở cả hai tab (sau discard / undo / reset… — mục cũ có thể không còn). */
+  const setSelected = (s: null) => { setSelFile(s); setSelCommit(s); };
+  const ignoreWs = useIgnoreWs();
   const [diff, setDiff] = useState("");
   /** Ô commit (message nằm trong CommitBox). */
   const boxApi = useRef<CommitBoxApi>({ commit: () => {}, undo: () => {}, setMessage: () => {} });
@@ -270,8 +311,11 @@ function RepoView({ tab }: { tab: Tab }) {
   /** Kiểu GitHub Desktop: các file người dùng BỎ tick (không commit). File không nằm đây = có tick. */
   const [unchecked, setUnchecked] = useState<Set<string>>(new Set());
   /** Bề rộng cột Thay đổi và chiều cao khung Lịch sử — kéo được, nhớ lại. */
-  const [changesW, setChangesW] = useSplitSize("git.changes", 280, 200, 600);
-  const [historyH, setHistoryH] = useSplitSize("git.history", 200, 80, 560);
+  const [changesW, setChangesW] = useSplitSize("git.changes", 300, 200, 600);
+  /** Menu ⋯ (thao tác phụ: Fetch/Pull/Push, Merge, Stash, Pop, Repository settings) — neo dưới nút. */
+  const [moreMenu, setMoreMenu] = useState<{ x: number; y: number } | null>(null);
+  /** Lúc menu ⋯ vừa đóng: ContextMenu đóng ở mousedown (capture) → click ngay sau trên chính nút ⋯ không mở lại. */
+  const moreClosedAt = useRef(0);
   /** Menu chuột phải trên một file. */
   const [menu, setMenu] = useState<{ file: FileChange; staged: boolean; x: number; y: number } | null>(null);
   /** Bỏ qua file đang được theo dõi: cần hỏi lại vì phải bỏ track. */
@@ -384,11 +428,11 @@ function RepoView({ tab }: { tab: Tab }) {
     let alive = true;
     const p =
       selected.type === "commit"
-        ? traceStep(path, `show ${selected.commit.short}`, git.show(path, selected.commit.hash))
-        : traceStep(path, `diff ${selected.file.path}`, git.fileDiff(path, selected.file.path, selected.file.kind === "untracked"));
+        ? traceStep(path, `show ${selected.commit.short}`, git.show(path, selected.commit.hash, ignoreWs))
+        : traceStep(path, `diff ${selected.file.path}`, git.fileDiff(path, selected.file.path, selected.file.kind === "untracked", ignoreWs));
     p.then((d) => alive && setDiff(d || tr("git.noTextualDifference"))).catch((e) => alive && setDiff(`⚠ ${errText(e)}`));
     return () => { alive = false; };
-  }, [selected, path, status]);
+  }, [selected, path, status, ignoreWs]);
 
   /** Bọc một thao tác: hiện trạng thái bận, ghi log, báo lỗi tại chỗ, xong thì làm mới. */
   const run = async (label: string, fn: () => Promise<unknown>, key = "") => {
@@ -493,7 +537,7 @@ function RepoView({ tab }: { tab: Tab }) {
   };
   const fileApi = useRef<FileRowApi>(null!);
   fileApi.current = {
-    select: (f, staged) => setSelected({ type: "file", file: f, staged }),
+    select: (f, staged) => setSelFile({ type: "file", file: f, staged }),
     menu: (f, staged, e) => setMenu({ file: f, staged, x: e.clientX, y: e.clientY }),
     toggle: toggleCheck,
     action: (f, kind) => (kind === "resolve" ? void run(`stage ${f.path}`, () => git.stage(path, [f.path])) : askDiscard([f])),
@@ -589,7 +633,7 @@ function RepoView({ tab }: { tab: Tab }) {
     void run(`${t.label} ${tr("git.bringChangesAlong")}`, () => git.switchBringChanges(path, t.branch, t.create, t.track), "branch");
   };
 
-  const selectCommit = useCallback((c: Commit) => setSelected({ type: "commit", commit: c }), []);
+  const selectCommit = useCallback((c: Commit) => setSelCommit({ type: "commit", commit: c }), []);
   const onCommitMenu = useCallback((c: Commit, e: React.MouseEvent) => {
     e.preventDefault();
     setCommitMenu({ c, x: e.clientX, y: e.clientY });
@@ -712,11 +756,61 @@ function RepoView({ tab }: { tab: Tab }) {
         selected: b.current,
       })),
       ...remoteBranches.map((b) => ({ id: b.name, label: b.name, group: "Remote", icon: <Cloud />, hint: b.time ? ago(b.time) : undefined })),
-      { id: "\u0000new", label: "New branch…", group: "Other", icon: <Plus /> },
+      { id: "\u0000new", label: tr("git.newBranchItem"), group: "Other", icon: <Plus /> },
     ];
     return { localBranches, remoteBranches, branchItems };
   }, [branches, tr]); // tr đổi theo ngôn ngữ → chữ "x phút trước" cập nhật khi chuyển EN/VI
   const pushOp: RemoteOp = status?.upstream ? "push" : "push-upstream";
+
+  /** Nút đồng bộ chính (kiểu GitHub Desktop): Push n / Pull n / Publish branch / Fetch theo trạng thái nhánh. */
+  const sync = syncState(status);
+  const syncOp: RemoteOp = sync.kind === "push" ? "push" : sync.kind === "pull" ? "pull" : sync.kind === "publish" ? "push-upstream" : "fetch";
+  const fetchedAgo = status?.fetchedAt ? tr("git.lastFetched", { ago: ago(status.fetchedAt) }) : tr("git.neverFetched");
+  const syncTitle =
+    sync.kind === "push" ? tr("git.pushPushCommitsTo", { ahead: sync.n, upstream: status?.upstream ?? "" })
+    : sync.kind === "pull"
+      ? status?.ahead
+        ? tr("git.divergedPullFirst", { upstream: status.upstream ?? "", ahead: status.ahead, behind: sync.n })
+        : tr("git.pullFetchCommitsFromRemoteInto", { behind: sync.n })
+    : sync.kind === "publish" ? tr("git.publishThisBranchIsnTOn")
+    : `${tr("git.fetchDownloadNewCommitsFromRemote")} — ${fetchedAgo}`;
+  const syncIcon = sync.kind === "push" ? <ArrowUpFromLine /> : sync.kind === "pull" ? <ArrowDownToLine /> : sync.kind === "publish" ? <Upload /> : <CloudDownload />;
+  const syncLabel = tr(sync.kind === "push" ? "git.syncPush" : sync.kind === "pull" ? "git.syncPull" : sync.kind === "publish" ? "git.syncPublish" : "git.syncFetch");
+  /** Thao tác đang chạy thuộc menu ⋯ (không phải nút chính) → vòng xoay ở nút ⋯. */
+  const moreBusy = !!busyKey && busyKey !== syncOp && ["fetch", "pull", "push", "push-upstream", "merge", "stash", "pop"].includes(busyKey);
+  const otherBranches = branches.some((b) => !b.current);
+  const remoteLog = (op: RemoteOp) => (op === "push-upstream" ? "publish" : op);
+  /** Mục của menu ⋯: mọi thao tác remote (kể cả cái đang là nút chính) + Merge / Stash / Pop / Repository settings. */
+  const moreItems = (): CtxItem[] => [
+    { id: "fetch", icon: <CloudDownload />, label: tr("git.syncFetch"), hint: status?.fetchedAt ? ago(status.fetchedAt) : undefined, disabled: !!busy, action: () => void remote("fetch", "fetch") },
+    {
+      id: "pull",
+      icon: <ArrowDownToLine />,
+      label: `${tr("git.syncPull")}${status?.behind ? ` ${status.behind}` : ""}`,
+      disabled: !!busy || !status?.behind,
+      action: () => void remote("pull", "pull"),
+    },
+    {
+      id: "push",
+      icon: status?.upstream ? <ArrowUpFromLine /> : <Upload />,
+      label: status?.upstream ? `${tr("git.syncPush")}${status.ahead ? ` ${status.ahead}` : ""}` : tr("git.syncPublish"),
+      disabled: !!busy || !status?.branch || (!!status.upstream && !status.ahead),
+      action: () => void remote(pushOp, remoteLog(pushOp)),
+    },
+    { id: "s1", sep: true },
+    { id: "merge", icon: <GitMerge />, label: tr("git.menuMerge"), disabled: !!busy || !otherBranches, action: () => setMergeOpen(true) },
+    { id: "stash", icon: <Archive />, label: tr("git.menuStash"), disabled: !!busy || !files.length, action: () => void run("stash", () => git.stash(path, false), "stash") },
+    {
+      id: "pop",
+      icon: <ArchiveRestore />,
+      label: tr("git.menuPop"),
+      hint: status?.stashCount ? String(status.stashCount) : undefined,
+      disabled: !!busy || !status?.stashCount,
+      action: () => void run("stash pop", () => git.stash(path, true), "pop"),
+    },
+    { id: "s2", sep: true },
+    { id: "settings", icon: <Settings />, label: tr("git.repoSettings"), action: () => openRepoSettings(path) },
+  ];
 
   const doMerge = (b: string) => {
     setMergeOpen(false);
@@ -772,8 +866,6 @@ function RepoView({ tab }: { tab: Tab }) {
     <div className="view">
       <div className="toolbar git-toolbar">
         <RepoSwitcher currentPath={path} />
-        <button className="icon-btn" title={tr("git.repoSettings")} onClick={() => openRepoSettings(path)}><Settings /></button>
-        <span className="tb-sep" />
         {newBranch === null ? (
           <Picker
             title={tr("git.switchBranch")}
@@ -810,18 +902,22 @@ function RepoView({ tab }: { tab: Tab }) {
             <button onClick={() => setNewBranch(null)}><X />{tr("git.cancel")}</button>
           </>
         )}
-        <button
-          aria-busy={busyKey === "merge" || undefined}
-          disabled={!!busy || branches.filter((b) => !b.current).length === 0}
-          onClick={() => setMergeOpen(true)}
-          title={tr("git.mergeAnotherBranchIntoTheCurrent")}
-        >
-          <BusyIcon on={busyKey === "merge"} icon={<GitMerge />} /> Merge
-        </button>
         <span className="muted small ellipsis git-upstream" title={status?.upstream ?? path}>
           {status?.upstream ? `→ ${status.upstream}` : status ? tr("git.noUpstream") : ""}
         </span>
         <span className="grow" />
+        {sync.kind === "fetch" && status && <span className="muted small git-fetched" title={fetchedAgo}>{fetchedAgo}</span>}
+        {/* MỘT nút đồng bộ chính đổi theo trạng thái (GitHub Desktop); các thao tác còn lại nằm trong menu ⋯. */}
+        <button
+          className="primary git-sync"
+          aria-busy={busyKey === syncOp || undefined}
+          disabled={!!busy || !status}
+          onClick={() => void remote(syncOp, remoteLog(syncOp))}
+          title={syncTitle}
+        >
+          <BusyIcon on={busyKey === syncOp} icon={syncIcon} progress={progress} />{syncLabel}
+          {sync.n > 0 && <span className="git-sync-n">{sync.n}</span>}
+        </button>
         <button
           className="icon-btn"
           aria-busy={reloading || (!!busy && !busyKey) || undefined}
@@ -829,41 +925,19 @@ function RepoView({ tab }: { tab: Tab }) {
           onClick={() => { setReloading(true); void refresh(true).finally(() => setReloading(false)); }}
           title={tr("git.reloadStatus")}
         ><BusyIcon on={reloading || (!!busy && !busyKey)} icon={<RefreshCw />} /></button>
-        {/* Nhóm remote tách riêng khỏi các nút khác để không bấm nhầm; mỗi nút chỉ bật khi có việc để làm. */}
-        <div className="remote-actions">
-          <button
-            aria-busy={busyKey === "fetch" || undefined}
-            disabled={!!busy}
-            onClick={() => remote("fetch", "fetch")}
-            title={tr("git.fetchDownloadNewCommitsFromRemote")}
-          >
-            <BusyIcon on={busyKey === "fetch"} icon={<CloudDownload />} progress={progress} /> Fetch
-          </button>
-          <button
-            aria-busy={busyKey === "pull" || undefined}
-            disabled={!!busy || !status?.behind}
-            onClick={() => remote("pull", "pull")}
-            title={status?.behind ? tr("git.pullFetchCommitsFromRemoteInto", { behind: status.behind }) : tr("git.noCommitsOnRemoteToPull")}
-          >
-            <BusyIcon on={busyKey === "pull"} icon={<ArrowDownToLine />} progress={progress} /> Pull{status?.behind ? ` ${status.behind}` : ""}
-          </button>
-          <button
-            aria-busy={busyKey === pushOp || undefined}
-            disabled={!!busy || (!!status?.upstream && !status.ahead)}
-            onClick={() => remote(pushOp, pushOp === "push" ? "push" : "publish")}
-            title={
-              !status?.upstream
-                ? tr("git.publishThisBranchIsnTOn")
-                : status.ahead
-                  ? tr("git.pushPushCommitsTo", { ahead: status.ahead, upstream: status.upstream })
-                  : tr("git.noCommitsToPush")
-            }
-          >
-            <BusyIcon on={busyKey === pushOp} icon={<ArrowUpFromLine />} progress={progress} /> {status?.upstream ? `Push${status.ahead ? ` ${status.ahead}` : ""}` : "Publish"}
-          </button>
-        </div>
-        <button aria-busy={busyKey === "stash" || undefined} disabled={!!busy || !files.length} onClick={() => run("stash", () => git.stash(path, false), "stash")} title={tr("git.stashShelveAllChangesInclNew")}><BusyIcon on={busyKey === "stash"} icon={<Archive />} />Stash</button>
-        <button aria-busy={busyKey === "pop" || undefined} disabled={!!busy || !status?.stashCount} onClick={() => run("stash pop", () => git.stash(path, true), "pop")} title={status?.stashCount ? tr("git.popRestoreStashedChanges") : tr("git.noStashToPop")}><BusyIcon on={busyKey === "pop"} icon={<ArchiveRestore />} />Pop{status?.stashCount ? ` (${status.stashCount})` : ""}</button>
+        <button
+          className={`icon-btn${moreMenu ? " on" : ""}`}
+          aria-haspopup="menu"
+          aria-expanded={!!moreMenu}
+          aria-busy={moreBusy || undefined}
+          title={tr("git.moreActions")}
+          aria-label={tr("git.moreActions")}
+          onClick={(e) => {
+            if (moreMenu || Date.now() - moreClosedAt.current < 250) return;
+            const r = e.currentTarget.getBoundingClientRect();
+            setMoreMenu({ x: r.right - 240, y: r.bottom + 4 });
+          }}
+        ><BusyIcon on={moreBusy} icon={<Ellipsis />} progress={busyKey === "fetch" || busyKey === "pull" || busyKey.startsWith("push") ? progress : undefined} /></button>
       </div>
 
       {error && <div className="error-box pre">{error}</div>}
@@ -943,6 +1017,25 @@ function RepoView({ tab }: { tab: Tab }) {
 
       <div className="split">
         <div className="pane narrow changes" style={{ width: changesW, flex: "0 0 auto" }}>
+          <div className="subtabs git-left-tabs" role="tablist">
+            <button role="tab" aria-selected={leftTab === "changes"} className={leftTab === "changes" ? "on" : ""} onClick={() => setLeftTab("changes")}>
+              <GitCommitHorizontal />{tr("git.tabChanges")}{status && files.length > 0 && <span className="badge">{files.length}</span>}
+            </button>
+            <button role="tab" aria-selected={leftTab === "history"} className={leftTab === "history" ? "on" : ""} onClick={() => setLeftTab("history")}>
+              <History />{tr("git.tabHistory")}{histLoaded && history.length > 0 && <span className="badge">{history.length}{histMore ? "+" : ""}</span>}
+            </button>
+          </div>
+          {leftTab === "history" ? (
+            <HistoryList
+              history={history}
+              loaded={histLoaded}
+              selectedHash={selCommit?.type === "commit" ? selCommit.commit.hash : null}
+              onSelect={selectCommit}
+              onMenu={onCommitMenu}
+              onMore={histMore ? loadMoreHistory : undefined}
+            />
+          ) : (
+          <>
           <FileScrollBox onKeyDown={fileKeyNav}>
             {status?.merging && (
               <div className={`merge-banner${conflicts.length ? " bad" : ""}`}>
@@ -955,16 +1048,16 @@ function RepoView({ tab }: { tab: Tab }) {
               </div>
             )}
             {conflicts.length > 0 && (
-              <FileGroup group="conflicts" title={`Conflicts (${conflicts.length})`} files={conflicts} selected={selected} staged={false}
+              <FileGroup group="conflicts" title={tr("git.groupConflicts", { n: conflicts.length })} files={conflicts} selected={selFile} staged={false}
                 action="resolve" api={fileApi}
               />
             )}
             {committable.length > 0 && (
               <FileGroup
                 group="changes"
-                title={`Changes (${checkedFiles.length}/${committable.length})`}
+                title={tr("git.groupChanges", { checked: checkedFiles.length, total: committable.length })}
                 files={committable}
-                selected={selected}
+                selected={selFile}
                 staged={false}
                 headerLead={
                   <input
@@ -996,39 +1089,24 @@ function RepoView({ tab }: { tab: Tab }) {
             branch={status?.branch ?? null}
             ready={commitReady}
             checkedCount={checkedFiles.length}
+            lastShort={history[0]?.short}
+            lastSubject={history[0]?.subject}
             showUndo={showUndo}
             canUndo={canUndo}
-            undoShort={history[0]?.short}
             running={busy && (busyKey === "commit" || busyKey === "undo") ? busyKey : ""}
           />
-        </div>
-        <Splitter axis="x" live="prev" min={200} max={600} onResize={(d) => setChangesW((w) => w + d)} onReset={() => setChangesW(280)} />
-        <div className="pane">
-          {selected?.type !== "commit" && (
-            <div className="pane-title ellipsis">
-              {selected?.type === "file" ? <>{selected.file.orig ? `${selected.file.orig} → ` : ""}{selected.file.path}</> : "Diff"}
-            </div>
+          </>
           )}
-          {!selected ? <div className="empty">{tr("git.pickAFileOrCommitTo")}</div>
-            : !diff ? <Loading />
-            : selected.type === "commit" ? <CommitView text={diff} commit={selected.commit} onCopy={copyHash} />
-            : <FileDiff text={diff} />}
+        </div>
+        <Splitter axis="x" live="prev" min={200} max={600} onResize={(d) => setChangesW((w) => w + d)} onReset={() => setChangesW(300)} />
+        <div className="pane">
+          {!selected ? <div className="git-diff-empty muted">{tr(leftTab === "history" ? "git.pickACommit" : "git.pickAFile")}</div>
+            : selected.type === "commit" ? (diff ? <CommitView text={diff} commit={selected.commit} onCopy={copyHash} /> : <Loading />)
+            : <FileDiff text={diff} title={`${selected.file.orig ? `${selected.file.orig} → ` : ""}${selected.file.path}`} loading={<Loading />} />}
         </div>
       </div>
 
-      <Splitter axis="y" live="next" min={80} max={560} onResize={(d) => setHistoryH((h) => h - d)} onReset={() => setHistoryH(200)} />
-      <div className="pane history" style={{ height: historyH, flex: "0 0 auto" }}>
-        <div className="pane-title">History{histLoaded ? ` (${history.length}${histMore ? "+" : ""})` : ""}</div>
-        <HistoryList
-          history={history}
-          loaded={histLoaded}
-          selectedHash={selected?.type === "commit" ? selected.commit.hash : null}
-          onSelect={selectCommit}
-          onMenu={onCommitMenu}
-          onMore={histMore ? loadMoreHistory : undefined}
-        />
-      </div>
-
+      {moreMenu && <ContextMenu x={moreMenu.x} y={moreMenu.y} items={moreItems()} onClose={() => { setMoreMenu(null); moreClosedAt.current = Date.now(); }} />}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={fileMenu(menu)} onClose={() => setMenu(null)} />}
       {commitMenu && <ContextMenu x={commitMenu.x} y={commitMenu.y} items={commitMenuItems(commitMenu.c)} onClose={() => setCommitMenu(null)} />}
       {branchMenu && (
@@ -1289,8 +1367,7 @@ const HistoryRow = memo(function HistoryRow({ c, i, on, onSelect, onMenu }: {
       onContextMenu={(e) => onMenu(c, e)}
       title={c.subject}
     >
-      <span className="mono muted">{c.short}</span>
-      <span className="grow ellipsis">
+      <span className="history-subject ellipsis">
         {c.refs &&
           c.refs.split(", ").map((r) => (
             <span key={r} className={`ref ${r.startsWith("HEAD") ? "head" : r.includes("/") ? "remote" : ""}`}>
@@ -1299,8 +1376,11 @@ const HistoryRow = memo(function HistoryRow({ c, i, on, onSelect, onMenu }: {
           ))}
         {c.subject}
       </span>
-      <span className="muted small ellipsis author">{c.author}</span>
-      <span className="muted small time">{ago(c.time)}</span>
+      <span className="history-meta muted small">
+        <span className="mono">{c.short}</span>
+        <span className="ellipsis author">{c.author}</span>
+        <span className="time">{ago(c.time)}</span>
+      </span>
     </div>
   );
 });

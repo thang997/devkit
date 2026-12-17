@@ -2,28 +2,86 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { Splitter, useSplitSize } from "../../shell/Resizable";
 import { useT } from "../../store/lang";
 import { listNav } from "../../shell/listNav";
-import { ChevronDown, ChevronRight, Copy } from "lucide-react";
+import { AlignJustify, ChevronDown, ChevronRight, Columns2, Copy, Space } from "lucide-react";
 import type { Commit } from "./api";
-import { parseDiff, type DiffFile } from "./diffParse";
+import { pairSplit, parseDiff, type DiffFile, type DiffLine } from "./diffParse";
+import { setDiffView, toggleIgnoreWs, useDiffView, useIgnoreWs } from "./diffPrefs";
 export { parseDiff };
 
 /**
  * Hiển thị diff dễ đọc (kiểu GitHub Desktop): tách output `git diff` / `git show` thành từng file,
  * mỗi dòng có cột số dòng CŨ | MỚI, dòng thêm/xoá tô màu cả hàng, header hunk gọn.
+ * Hai kiểu xem (nhớ lại, dùng chung mọi tab): Gộp (một cột) / Hai cột (cũ trái, mới phải — `pairSplit`).
  * Commit: phần đầu là thông tin commit (tiêu đề, thân, tác giả, thời gian, hash), dưới là
  * danh sách file thay đổi (trạng thái A/M/D/R + số dòng +/−) và diff của file đang chọn.
  */
 
 const MAX_LINES = 5000;
 
-/** Thân diff của MỘT file: gutter số dòng cũ | mới, tô màu cả hàng. */
+/** Đầu khung diff: tên file + số dòng +/− + chuyển Gộp / Hai cột + bỏ qua khoảng trắng. */
+export const DiffHead = memo(function DiffHead({ title, add, del }: { title: string; add?: number; del?: number }) {
+  const tr = useT();
+  const view = useDiffView();
+  const ws = useIgnoreWs();
+  return (
+    <div className="dv-fhead diff-head">
+      <span className="mono ellipsis diff-head-title" title={title}>{title}</span>
+      {add !== undefined && <span className="cv-counts small"><span className="cv-add">+{add}</span> <span className="cv-del">−{del ?? 0}</span></span>}
+      <span className="grow" />
+      <span className="ax-seg git-seg" role="group" aria-label={tr("git.diffViewMode")}>
+        <button className={view === "unified" ? "on" : ""} aria-pressed={view === "unified"} title={tr("git.diffUnifiedHint")} onClick={() => setDiffView("unified")}><AlignJustify />{tr("git.diffUnified")}</button>
+        <button className={view === "split" ? "on" : ""} aria-pressed={view === "split"} title={tr("git.diffSplitHint")} onClick={() => setDiffView("split")}><Columns2 />{tr("git.diffSplit")}</button>
+      </span>
+      <button className={`git-toggle${ws ? " on" : ""}`} aria-pressed={ws} title={tr("git.ignoreWhitespaceHint")} onClick={toggleIgnoreWs}><Space />{tr("git.ignoreWhitespace")}</button>
+    </div>
+  );
+});
+
+/** Một nửa hàng của diff hai cột (trống = bên kia không có dòng tương ứng). */
+function SplitHalf({ l, side, gw }: { l?: DiffLine; side: "o" | "n"; gw: string }) {
+  if (!l) return <div className="dv-half dv-empty"><span className="dv-g" style={{ width: gw }} /><span className="dv-s" /><span className="dv-t" /></div>;
+  return (
+    <div className={`dv-half dv-${l.k}`}>
+      <span className="dv-g" style={{ width: gw }}>{l[side] ?? ""}</span>
+      <span className="dv-s">{l.k === "add" ? "+" : l.k === "del" ? "−" : " "}</span>
+      <span className="dv-t">{l.t || " "}</span>
+    </div>
+  );
+}
+
+/** Thân diff của MỘT file: gutter số dòng cũ | mới, tô màu cả hàng (Gộp) hoặc hai cột cũ | mới (Hai cột). */
 export const DiffBody = memo(function DiffBody({ file }: { file: DiffFile }) {
   const tr = useT();
-  if (file.binary) return <div className="empty">{tr("git.binaryFileNoPreview")}</div>;
-  if (!file.lines.length) return <div className="empty">{file.status === "R" ? tr("git.renamedOnly") : tr("git.noTextualDifference")}</div>;
-  const shown = file.lines.slice(0, MAX_LINES);
+  const view = useDiffView();
+  const shown = useMemo(() => file.lines.slice(0, MAX_LINES), [file]);
+  const rows = useMemo(() => (view === "split" ? pairSplit(shown) : null), [view, shown]);
+  if (file.binary) return <div className="git-diff-empty muted">{tr("git.binaryFileNoPreview")}</div>;
+  if (!file.lines.length) return <div className="git-diff-empty muted">{file.status === "R" ? tr("git.renamedOnly") : tr("git.noTextualDifference")}</div>;
   const maxNo = shown.reduce((m, l) => Math.max(m, l.o ?? 0, l.n ?? 0), 0);
   const gw = `${String(maxNo).length + 1}ch`;
+  const more = file.lines.length > MAX_LINES && <div className="dv-l dv-note"><span className="dv-t">{tr("git.moreLinesDiffTooLarge", { p: file.lines.length - MAX_LINES })}</span></div>;
+  if (rows) {
+    return (
+      <div className="dv mono">
+        <div className="dv-split">
+          {rows.map((r, i) =>
+            r.k === "pair" ? (
+              <div key={i} className="dv-sr">
+                <SplitHalf l={r.l} side="o" gw={gw} />
+                <SplitHalf l={r.r} side="n" gw={gw} />
+              </div>
+            ) : (
+              <div key={i} className={`dv-sr dv-wide dv-${r.k}`}>
+                {r.k === "hunk" && <span className="dv-g" style={{ width: gw }}>⋯</span>}
+                <span className="dv-t">{r.t || " "}</span>
+              </div>
+            ),
+          )}
+          {more}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="dv mono">
       <div className="dv-inner">
@@ -43,26 +101,35 @@ export const DiffBody = memo(function DiffBody({ file }: { file: DiffFile }) {
             </div>
           ),
         )}
-        {file.lines.length > MAX_LINES && <div className="dv-l dv-note"><span className="dv-t">{tr("git.moreLinesDiffTooLarge", { p: file.lines.length - MAX_LINES })}</span></div>}
+        {more}
       </div>
     </div>
   );
 });
 
-/** Diff một file đang thay đổi (working tree). Không phải diff chuẩn (lỗi / thông báo) → hiện chữ thô. */
-export const FileDiff = memo(function FileDiff({ text }: { text: string }) {
+/** Diff một file đang thay đổi (working tree) kèm đầu khung `DiffHead`. `text` rỗng = đang nạp (chỉ hiện đầu khung + `loading`).
+ *  Không phải diff chuẩn (lỗi / thông báo) → hiện chữ thô. */
+export const FileDiff = memo(function FileDiff({ text, title, loading }: { text: string; title: string; loading?: React.ReactNode }) {
   const parsed = useMemo(() => parseDiff(text), [text]);
-  if (!parsed.files.length) return <div className="dv mono"><div className="dv-raw">{text}</div></div>;
-  if (parsed.files.length === 1) return <DiffBody file={parsed.files[0]} />;
+  const [add, del] = useMemo(() => [parsed.files.reduce((a, f) => a + f.add, 0), parsed.files.reduce((a, f) => a + f.del, 0)], [parsed]);
+  const has = parsed.files.length > 0;
   return (
-    <div className="dv-multi">
-      {parsed.files.map((f, i) => (
-        <div key={i}>
-          <div className="dv-fhead mono">{f.path}</div>
-          <DiffBody file={f} />
-        </div>
-      ))}
-    </div>
+    <>
+      <DiffHead title={title} add={has ? add : undefined} del={del} />
+      {!text ? loading
+        : !has ? <div className="dv mono"><div className="dv-raw">{text}</div></div>
+        : parsed.files.length === 1 ? <DiffBody file={parsed.files[0]} />
+        : (
+          <div className="dv-multi">
+            {parsed.files.map((f, i) => (
+              <div key={i}>
+                <div className="dv-fhead mono">{f.path}</div>
+                <DiffBody file={f} />
+              </div>
+            ))}
+          </div>
+        )}
+    </>
   );
 });
 
@@ -159,13 +226,13 @@ export const CommitView = memo(function CommitView({ text, commit, onCopy }: { t
           <div className="cv-diff">
             {file && (
               <>
-                <div className="dv-fhead mono ellipsis">{file.oldPath ? `${file.oldPath} → ` : ""}{file.path}</div>
+                <DiffHead title={`${file.oldPath ? `${file.oldPath} → ` : ""}${file.path}`} add={file.binary ? undefined : file.add} del={file.del} />
                 <DiffBody file={file} />
               </>
             )}
           </div>
         </div>
-      ) : <div className="empty">{tr("git.noTextualDifference")}</div>}
+      ) : <div className="git-diff-empty muted">{tr("git.noTextualDifference")}</div>}
     </div>
   );
 });

@@ -12,8 +12,6 @@
 /* width:100% + margin 8px hai bên sẽ tràn khung → để flex tự giãn thay vì 100%. */
 .pane.narrow > .block { width: auto; align-self: stretch; }
 
-.commit-msg { min-height: 70px; resize: vertical; margin-top: auto; margin-bottom: 6px; }
-
 /* Hộp thao tác với commit: trung tính (không phải lỗi), nổi để dễ thấy. */
 .commit-action { background: var(--bg-2); border: 1px solid var(--line); color: var(--fg); }
 
@@ -64,48 +62,31 @@
 
 .file-row:hover .row-actions, .file-row:focus-within .row-actions, .file-row.on .row-actions { visibility: visible; }
 
-.commit-msg { min-height: 70px; margin: 0 8px; }
-
 .diff .hunk { color: #79c0ff; background: #388bfd26; }
 
 .history-list { flex: 1; overflow: auto; }
 
-.history-row { display: flex; align-items: center; gap: 10px; padding: 3px 10px; cursor: pointer; border-radius: 0; }
+/* Dòng commit hai hàng (cột trái hẹp): tiêu đề + refs / SHA · tác giả · thời gian — mọi dòng cao đều (danh sách ảo hoá). */
+.history-row { display: flex; flex-direction: column; gap: 1px; padding: 4px 10px; cursor: pointer; border-radius: 0; border-bottom: 1px solid var(--line); }
 
 .history-row:hover { background: var(--bg-3); }
 
 .history-row.on { background: var(--sel); }
 
-.history-row .mono { color: #79c0ff; }
+.history-row .mono { color: var(--accent); flex: 0 0 auto; }
 
-.history-row .time { width: 70px; text-align: right; }
-
-.commit-actions { margin: 0 8px; flex-wrap: wrap; }
-
-/* Panel Changes hẹp: hai nút không đủ chỗ thì xuống dòng, mỗi nút chiếm cả hàng — chữ không bị bẻ nhiều dòng. */
-.commit-actions > button { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
-
-.commit-actions .primary { width: auto; }
-
-/* Thanh công cụ repo: cửa sổ hẹp thì XUỐNG DÒNG (nhóm Fetch/Pull/Push… sang hàng 2) thay vì ép các nút co lại — trước đây
-   ô chọn nhánh giữ min-width theo tên nhánh dài nhất (No Layout Shift) nên nút Merge bị co tới mức chữ bị cắt / đè lên
-   dòng "→ origin/…". Nút không co dưới bề rộng chữ; chỉ dòng upstream co + cắt "…". */
+/* Thanh công cụ repo: cửa sổ hẹp thì XUỐNG DÒNG thay vì ép các nút co lại (ô chọn nhánh giữ min-width theo tên dài nhất).
+   Nút không co dưới bề rộng chữ; chỉ dòng upstream / "fetch lần cuối" co + cắt "…". */
 .git-toolbar { flex-wrap: wrap; row-gap: 6px; }
-.git-toolbar > button, .git-toolbar > .picker, .git-toolbar .remote-actions, .git-toolbar .remote-actions > button { flex-shrink: 0; }
+.git-toolbar > button, .git-toolbar > .picker { flex-shrink: 0; }
 .git-toolbar .git-upstream { flex: 0 1 auto; min-width: 40px; max-width: 260px; }
+.git-toolbar .git-fetched { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Nhóm Fetch/Pull/Push tách khỏi phần còn lại của toolbar. */
-.remote-actions {
-  display: flex; gap: 6px; padding-left: 8px; margin-left: 2px; border-left: 1px solid var(--line);
-}
+/* Nút đồng bộ chính (Push n / Pull n / Publish branch / Fetch) — khối xanh duy nhất của màn hình. */
+.git-sync { padding-left: 12px; padding-right: 12px; }
+.git-sync-n { font-size: 11px; font-weight: 600; line-height: 16px; padding: 0 6px; border-radius: 2em; background: #ffffff30; }
 
 .history-list { overflow-x: hidden; }
-
-.history-row .author { max-width: 170px; }
-
-.history-row .mono { flex: 0 0 auto; }
-
-.history-row .time { flex: 0 0 auto; }
 
 .form-sep { height: 1px; background: var(--line); margin: 6px 0; }
 
@@ -273,3 +254,50 @@
 .rs-name { flex: none; font-family: var(--mono, monospace); }
 
 .rs-name-input { width: 110px; flex: none; }
+
+/* Cột trái: tab Thay đổi | Lịch sử (dùng .subtabs chung). */
+.pane.narrow > .git-left-tabs { margin: 0; padding: 0 4px; flex: 0 0 auto; }
+.git-left-tabs button { flex: 1 1 0; justify-content: center; padding: 7px 6px; }
+.git-left-tabs .badge { margin-left: 2px; }
+.pane.narrow > .history-list { margin: 0; }
+.history-subject { min-width: 0; }
+.history-meta { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.history-meta .author { flex: 1 1 auto; min-width: 0; }
+.history-meta .time { flex: 0 0 auto; }
+
+/* Ô commit: tiêu đề + bộ đếm ký tự, mô tả, nút Commit cả hàng, dòng "Commit cuối · Hoàn tác". */
+.commit-box { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); flex: 0 0 auto; }
+.pane.narrow > .commit-box { margin: 0; padding: 8px 8px 0; }
+.commit-summary { position: relative; display: flex; }
+.commit-summary input { flex: 1; min-width: 0; padding-right: 52px; }
+.commit-count { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font-size: 11px; color: var(--muted); pointer-events: auto; }
+.commit-summary.over .commit-count { color: var(--warn); font-weight: 600; }
+.commit-summary.over input { border-color: var(--warn); }
+.commit-desc { min-height: 64px; resize: vertical; }
+.commit-btn { width: 100%; min-width: 0; white-space: nowrap; }
+.commit-last { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; }
+.commit-last button.link-btn:disabled { color: var(--muted); }
+.commit-pushed { display: inline-flex; color: var(--muted); }
+
+/* Đầu khung diff: tên file + +/− + Gộp | Hai cột + Bỏ qua khoảng trắng. */
+.diff-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.diff-head-title { min-width: 0; flex: 0 1 auto; }
+.diff-head .cv-counts { font-weight: 400; }
+.diff-head button { font-size: 12px; font-weight: 400; padding: 2px 8px; }
+.git-toggle { color: var(--muted); }
+.git-toggle:hover { color: var(--fg); }
+.git-toggle.on { background: var(--sel); border-color: var(--accent); color: var(--fg); }
+
+/* Diff hai cột: mỗi hàng hai nửa cũ | mới, chữ dài xuống dòng (hai nửa luôn ngang nhau, không cuộn ngang). */
+.dv-split { min-width: 100%; padding-bottom: 6px; }
+.dv-sr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.dv-sr.dv-wide { display: flex; }
+.dv-half { display: flex; min-width: 0; tab-size: 4; }
+.dv-half:first-child { border-right: 1px solid var(--line); }
+.dv-half .dv-t { white-space: pre-wrap; word-break: break-all; min-width: 0; }
+.dv-empty { background: var(--bg-2); }
+.dv-sr.dv-hunk .dv-t { padding-left: 16px; font-style: italic; white-space: pre; }
+.dv-sr.dv-note .dv-t { color: var(--muted); padding-left: 10px; font-style: italic; }
+
+/* Khung diff chưa chọn gì / file nhị phân (không dùng .empty chung). */
+.git-diff-empty { flex: 1; display: grid; place-items: center; padding: 20px; text-align: center; }

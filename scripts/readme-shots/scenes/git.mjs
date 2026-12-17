@@ -28,7 +28,7 @@ const handlers = () => {
     { path: "package.json", orig: null, x: ".", y: "M", kind: "changed" },
     { path: "CHANGELOG.md", orig: null, x: ".", y: "M", kind: "changed" },
   ];
-  const status = { branch: "feature/promo-codes", head: hex(0), upstream: "origin/feature/promo-codes", ahead: 2, behind: 0, files, conflicted: false, merging: false, stashCount: 1 };
+  const status = { branch: "feature/promo-codes", head: hex(0), upstream: "origin/feature/promo-codes", ahead: 2, behind: 0, files, conflicted: false, merging: false, stashCount: 1, fetchedAt: now - 120 };
 
   const cartDiff = `diff --git a/src/cart/CartSummary.tsx b/src/cart/CartSummary.tsx
 index 3f2a9c1..b81e4d0 100644
@@ -271,7 +271,7 @@ export const scenes = [
       const row = await until(() => byText(".file-row, [data-i]", "CartSummary.tsx"));
       click(row);
       await until(() => document.querySelector(".dv"));
-      const box = $("textarea"); if (box) type(box, "Apply promo discount in cart summary");
+      const box = $(".commit-summary input"); if (box) type(box, "Apply promo discount in cart summary");
     `,
     wait: 1000,
   },
@@ -282,6 +282,7 @@ export const scenes = [
     handlers,
     run: `
       click(await until(() => byText(".empty-repo", "web-shop")));
+      click(await until(() => byText(".git-left-tabs button", "History")));
       const row = await until(() => byText(".history-row", "Validate promo codes"));
       click(row);
       await until(() => document.querySelector(".cv-split, .dv"));
