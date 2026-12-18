@@ -261,7 +261,11 @@
 
 /* Cột trái: tab Thay đổi | Lịch sử (dùng .subtabs chung). */
 .pane.narrow > .git-left-tabs { margin: 0; padding: 0 4px; flex: 0 0 auto; }
-.git-left-tabs button { flex: 1 1 0; justify-content: center; padding: 7px 6px; }
+.git-left-tabs { overflow: hidden; }
+/* Cột hẹp: nút co được (min-width 0), chữ cắt …, icon + số giữ nguyên → gạch dưới tab không tràn sang cột bên. */
+.git-left-tabs button { flex: 1 1 0; min-width: 0; justify-content: center; padding: 7px 6px; overflow: hidden; white-space: nowrap; }
+.git-left-tabs button > svg.lucide, .git-left-tabs .badge { flex: none; }
+.git-left-tabs button > .ellipsis { min-width: 0; }
 .git-left-tabs .badge { margin-left: 2px; }
 .pane.narrow > .history-list { margin: 0; }
 .history-subject { min-width: 0; }

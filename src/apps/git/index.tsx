@@ -1020,10 +1020,10 @@ function RepoView({ tab }: { tab: Tab }) {
         <div className="pane narrow changes" style={{ width: changesW, flex: "0 0 auto" }}>
           <div className="subtabs git-left-tabs" role="tablist">
             <button role="tab" aria-selected={leftTab === "changes"} className={leftTab === "changes" ? "on" : ""} onClick={() => setLeftTab("changes")}>
-              <GitCommitHorizontal />{tr("git.tabChanges")}{status && files.length > 0 && <span className="badge">{files.length}</span>}
+              <GitCommitHorizontal /><span className="ellipsis">{tr("git.tabChanges")}</span>{status && files.length > 0 && <span className="badge">{files.length}</span>}
             </button>
             <button role="tab" aria-selected={leftTab === "history"} className={leftTab === "history" ? "on" : ""} onClick={() => setLeftTab("history")}>
-              <History />{tr("git.tabHistory")}{histLoaded && history.length > 0 && <span className="badge">{history.length}{histMore ? "+" : ""}</span>}
+              <History /><span className="ellipsis">{tr("git.tabHistory")}</span>{histLoaded && history.length > 0 && <span className="badge">{history.length}{histMore ? "+" : ""}</span>}
             </button>
           </div>
           {leftTab === "history" ? (
