@@ -480,6 +480,7 @@
     "undo": "Hoàn tác",
     "lastCommitPushed": "Đã push — không hoàn tác ở đây được (dùng Revert trong Lịch sử)",
     "diffViewMode": "Kiểu xem diff",
+    "diffOptions": "Tuỳ chọn xem diff",
     "diffUnified": "Gộp",
     "diffUnifiedHint": "Một cột: dòng xoá và dòng thêm xen kẽ",
     "diffSplit": "Hai cột",

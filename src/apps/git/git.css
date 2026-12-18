@@ -292,9 +292,6 @@
 .diff-head-title { min-width: 0; flex: 0 1 auto; }
 .diff-head .cv-counts { font-weight: 400; }
 .diff-head button { font-size: 12px; font-weight: 400; padding: 2px 8px; }
-.git-toggle { color: var(--muted); }
-.git-toggle:hover { color: var(--fg); }
-.git-toggle.on { background: var(--sel); border-color: var(--accent); color: var(--fg); }
 
 /* Diff hai cột: mỗi hàng hai nửa cũ | mới, chữ dài xuống dòng (hai nửa luôn ngang nhau, không cuộn ngang). */
 .dv-split { min-width: 100%; padding-bottom: 6px; }

@@ -480,6 +480,7 @@
     "undo": "Undo",
     "lastCommitPushed": "Already pushed — can't undo here (use Revert in History)",
     "diffViewMode": "Diff view",
+    "diffOptions": "Diff options",
     "diffUnified": "Unified",
     "diffUnifiedHint": "One column: removed and added lines interleaved",
     "diffSplit": "Split",

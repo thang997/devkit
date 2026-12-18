@@ -1,8 +1,9 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { ContextMenu } from "../../shell/ContextMenu";
 import { Splitter, useSplitSize } from "../../shell/Resizable";
 import { useT } from "../../store/lang";
 import { listNav } from "../../shell/listNav";
-import { AlignJustify, ChevronDown, ChevronRight, Columns2, Copy, Space } from "lucide-react";
+import { AlignJustify, ChevronDown, ChevronRight, Columns2, Copy, SlidersHorizontal, Space } from "lucide-react";
 import type { Commit } from "./api";
 import { pairSplit, parseDiff, type DiffFile, type DiffLine } from "./diffParse";
 import { setDiffView, toggleIgnoreWs, useDiffView, useIgnoreWs } from "./diffPrefs";
@@ -18,21 +19,45 @@ export { parseDiff };
 
 const MAX_LINES = 5000;
 
-/** Đầu khung diff: tên file + số dòng +/− + chuyển Gộp / Hai cột + bỏ qua khoảng trắng. */
+/** Đầu khung diff: tên file + số dòng +/− + MỘT nút tuỳ chọn (menu: Gộp / Hai cột, Bỏ qua khoảng trắng). */
 export const DiffHead = memo(function DiffHead({ title, add, del }: { title: string; add?: number; del?: number }) {
   const tr = useT();
   const view = useDiffView();
   const ws = useIgnoreWs();
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  /** ContextMenu đóng ở mousedown → click ngay sau trên chính nút không mở lại. */
+  const closedAt = useRef(0);
+  const mark = (on: boolean) => (on ? "✓" : undefined);
   return (
     <div className="dv-fhead diff-head">
       <span className="mono ellipsis diff-head-title" title={title}>{title}</span>
       {add !== undefined && <span className="cv-counts small"><span className="cv-add">+{add}</span> <span className="cv-del">−{del ?? 0}</span></span>}
       <span className="grow" />
-      <span className="ax-seg git-seg" role="group" aria-label={tr("git.diffViewMode")}>
-        <button className={view === "unified" ? "on" : ""} aria-pressed={view === "unified"} title={tr("git.diffUnifiedHint")} onClick={() => setDiffView("unified")}><AlignJustify />{tr("git.diffUnified")}</button>
-        <button className={view === "split" ? "on" : ""} aria-pressed={view === "split"} title={tr("git.diffSplitHint")} onClick={() => setDiffView("split")}><Columns2 />{tr("git.diffSplit")}</button>
-      </span>
-      <button className={`git-toggle${ws ? " on" : ""}`} aria-pressed={ws} title={tr("git.ignoreWhitespaceHint")} onClick={toggleIgnoreWs}><Space />{tr("git.ignoreWhitespace")}</button>
+      <button
+        className={`icon-btn${menu ? " on" : ""}`}
+        aria-haspopup="menu"
+        aria-expanded={!!menu}
+        title={tr("git.diffOptions")}
+        aria-label={tr("git.diffOptions")}
+        onClick={(e) => {
+          if (menu || Date.now() - closedAt.current < 250) return;
+          const r = e.currentTarget.getBoundingClientRect();
+          setMenu({ x: r.right - 220, y: r.bottom + 4 });
+        }}
+      ><SlidersHorizontal /></button>
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => { setMenu(null); closedAt.current = Date.now(); }}
+          items={[
+            { id: "unified", icon: <AlignJustify />, label: tr("git.diffUnified"), hint: mark(view === "unified"), action: () => setDiffView("unified") },
+            { id: "split", icon: <Columns2 />, label: tr("git.diffSplit"), hint: mark(view === "split"), action: () => setDiffView("split") },
+            { id: "s1", sep: true },
+            { id: "ws", icon: <Space />, label: tr("git.ignoreWhitespace"), hint: mark(ws), action: toggleIgnoreWs },
+          ]}
+        />
+      )}
     </div>
   );
 });
