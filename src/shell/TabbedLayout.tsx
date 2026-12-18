@@ -7,7 +7,7 @@ import { ContextMenu, type CtxItem } from "./ContextMenu";
 import { useT } from "../store/lang";
 
 const SIDEBAR_DEFAULT = 260;
-const SIDEBAR_MIN = 180;
+const SIDEBAR_MIN = 260;
 const SIDEBAR_MAX = 520;
 
 /**

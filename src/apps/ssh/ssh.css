@@ -222,7 +222,11 @@
 
 .ssh-side-tabs { flex: 0 0 auto; }
 
-.ssh-side-tabs button { flex: 1; justify-content: center; }
+.ssh-side-tabs { overflow: hidden; }
+/* Sidebar hẹp: nút co (min-width 0), chữ cắt …, icon + số giữ nguyên → không tràn / không phải cuộn ngang. */
+.ssh-side-tabs button { flex: 1 1 auto; min-width: 0; justify-content: center; overflow: hidden; white-space: nowrap; }
+.ssh-side-tabs button > svg.lucide, .ssh-side-tabs .badge { flex: none; }
+.ssh-side-tabs button > .ellipsis { min-width: 0; }
 
 .ssh-side-tabs .badge { margin-left: 2px; }
 

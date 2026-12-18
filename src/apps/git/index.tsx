@@ -312,7 +312,7 @@ function RepoView({ tab }: { tab: Tab }) {
   /** Kiểu GitHub Desktop: các file người dùng BỎ tick (không commit). File không nằm đây = có tick. */
   const [unchecked, setUnchecked] = useState<Set<string>>(new Set());
   /** Bề rộng cột Thay đổi và chiều cao khung Lịch sử — kéo được, nhớ lại. */
-  const [changesW, setChangesW] = useSplitSize("git.changes", 300, 200, 600);
+  const [changesW, setChangesW] = useSplitSize("git.changes", 300, 240, 600);
   /** Menu ⋯ (thao tác phụ: Fetch/Pull/Push, Merge, Stash, Pop, Repository settings) — neo dưới nút. */
   const [moreMenu, setMoreMenu] = useState<{ x: number; y: number } | null>(null);
   /** Lúc menu ⋯ vừa đóng: ContextMenu đóng ở mousedown (capture) → click ngay sau trên chính nút ⋯ không mở lại. */
@@ -1099,7 +1099,7 @@ function RepoView({ tab }: { tab: Tab }) {
           </>
           )}
         </div>
-        <Splitter axis="x" live="prev" min={200} max={600} onResize={(d) => setChangesW((w) => w + d)} onReset={() => setChangesW(300)} />
+        <Splitter axis="x" live="prev" min={240} max={600} onResize={(d) => setChangesW((w) => w + d)} onReset={() => setChangesW(300)} />
         <div className="pane">
           {!selected ? <div className="git-diff-empty muted">{tr(leftTab === "history" ? "git.pickACommit" : "git.pickAFile")}</div>
             : selected.type === "commit" ? (diff ? <CommitView text={diff} commit={selected.commit} onCopy={copyHash} /> : <Loading />)

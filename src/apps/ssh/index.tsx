@@ -567,10 +567,10 @@ function Sidebar() {
       {/* Hai tab riêng: HOSTS | TUNNELS (nhớ tab đang chọn). */}
       <div className="subtabs ssh-side-tabs">
         <button className={sideTab === "hosts" ? "on" : ""} onClick={() => pickSideTab("hosts")}>
-          <Monitor />Hosts{hosts.length > 0 && <span className="badge">{hosts.length}</span>}
+          <Monitor /><span className="ellipsis">Hosts</span>{hosts.length > 0 && <span className="badge">{hosts.length}</span>}
         </button>
         <button className={sideTab === "tunnels" ? "on" : ""} onClick={() => pickSideTab("tunnels")} title={tr("ssh.tunnelsRunningCount", { running: runningCount, total: tunnels.length })}>
-          <Waypoints />Tunnels{tunnels.length > 0 && <span className={`badge ${runningCount ? "tun-badge-on" : ""}`}>{runningCount ? `${runningCount}/${tunnels.length}` : tunnels.length}</span>}
+          <Waypoints /><span className="ellipsis">Tunnels</span>{tunnels.length > 0 && <span className={`badge ${runningCount ? "tun-badge-on" : ""}`}>{runningCount ? `${runningCount}/${tunnels.length}` : tunnels.length}</span>}
         </button>
       </div>
       {sideTab === "hosts" && (<>
