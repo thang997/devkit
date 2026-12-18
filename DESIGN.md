@@ -214,7 +214,7 @@ Màn hình một trang dạng form (Web Translate, Video Translate, màn hình c
 Thang khoảng cách: 4 / 6 / 8 / 12 / 16px. Hàng danh sách 4px×10px; gap trong toolbar 6px; giữa các nhóm 12px.
 
 ### Named Rules
-**The No Layout Shift Rule.** Đổi giá trị không đổi bố cục: Picker có `min-width` theo mục dài nhất, nhãn nút đổi trạng thái chồng bằng `<Swap>`, vùng tiến trình giữ chỗ.
+**The No Layout Shift Rule.** Đổi giá trị không đổi bố cục: Picker có bề rộng cố định (enum ngắn vừa mục dài nhất, còn lại 24ch; danh sách động dùng `width="fixed"`), chữ dài cắt …, nhãn nút đổi trạng thái chồng bằng `<Swap>`, vùng tiến trình giữ chỗ.
 
 **The Hidden Tab Rule.** Tab ẩn dùng `content-visibility: hidden`, không `display: none`; mỗi tab là `memo` để chuyển tab không vẽ lại.
 

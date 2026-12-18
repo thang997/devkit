@@ -24,7 +24,7 @@
 
 .ed-status button:hover { color: var(--fg); background: var(--bg-3); }
 
-.ed-status .picker > button { border: none; background: none; padding: 1px 4px; font-size: 12px; min-width: 0 !important; }
+.ed-status .picker > button { border: none; background: none; padding: 1px 4px; font-size: 12px; min-width: 0 !important; width: auto; }
 
 .ed-status .bad { color: var(--danger); }
 

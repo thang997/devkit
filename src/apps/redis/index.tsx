@@ -922,7 +922,7 @@ function SessionBody({ tab }: { tab: Tab }) {
   return (
     <div className="view">
       <div className="toolbar rtoolbar">
-        <Picker
+        <Picker width={130}
           title={tr("redis.pickDatabase")}
           label={<span className="ellipsis">db{db} <span className="muted small">{dbsize ?? "…"}</span></span>}
           items={dbs.map((n) => ({ id: String(n), label: `db${n}`, selected: n === db }))}

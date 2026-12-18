@@ -83,7 +83,7 @@ function RepoSwitcher({ currentPath }: { currentPath: string | null }) {
   const current = repos.find((r) => r.path === currentPath);
 
   return (
-    <Picker
+    <Picker width="fixed"
       onOpen={() => void refreshAllSummaries()}
       title={tr("git.switchAddRepository")}
       filterPlaceholder={tr("git.filterRepository")}
@@ -868,7 +868,7 @@ function RepoView({ tab }: { tab: Tab }) {
       <div className="toolbar git-toolbar">
         <RepoSwitcher currentPath={path} />
         {newBranch === null ? (
-          <Picker
+          <Picker width="fixed"
             title={tr("git.switchBranch")}
             disabled={!!busy}
             busy={busyKey === "branch"}

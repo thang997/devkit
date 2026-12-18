@@ -2332,7 +2332,7 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
               <>
                 <ChevronRight className="db-crumb-sep" />
                 <span className="db-active" title={tr("db.databaseUsedToRunQueriesUse")}>
-                  <Picker
+                  <Picker width="fixed"
                     label={<><span className="tree-icon"><DbIcon /></span> {activeDb || tr("db.default")}</>}
                     items={dbs.map((d) => ({ id: d, label: d, selected: d === activeDb }))}
                     onPick={(d) => { setSelDb(d); openDb(d); }}
@@ -2341,7 +2341,7 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
                 </span>
               </>
             )}
-            <Picker
+            <Picker width="fixed"
               label={<><BookMarked /> {tr("db.queries")}{savedQueries.length ? ` (${savedQueries.length})` : ""}</>}
               title={tr("db.savedQueriesForThisConnectionPick")}
               items={savedQueries.length

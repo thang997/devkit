@@ -1024,7 +1024,7 @@ function EnvButton() {
   const [manage, setManage] = useState(false);
   return (
     <div className={`env-pick ${env?.kind === "prod" ? "prod" : ""}`}>
-      <Picker
+      <Picker width="fixed"
         title={tr("http.environment")}
         filterPlaceholder={tr("http.filter")}
         label={env

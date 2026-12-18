@@ -462,7 +462,8 @@ button .spinner { width: 0.85em; height: 0.85em; margin: 0.15em; }
 
 /* ── Picker: dropdown kiểu GitHub Desktop ───── */
 .picker { position: relative; display: inline-flex; min-width: 0; }
-.picker-btn { display: inline-flex; align-items: center; gap: 6px; max-width: 300px; }
+/* Bề rộng cố định do Picker đặt qua --picker-w; chật thì co (min-width 0), chữ cắt … */
+.picker-btn { display: inline-flex; align-items: center; gap: 6px; width: var(--picker-w, auto); min-width: 0; max-width: min(300px, 100%); }
 .picker-btn.open { background: var(--line); }
 .branch-glyph { color: var(--muted); }
 .caret { color: var(--muted); font-size: 10px; display: inline-flex; align-items: center; line-height: 1; flex: 0 0 auto; }

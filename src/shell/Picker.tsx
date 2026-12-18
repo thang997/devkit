@@ -18,6 +18,10 @@ export interface PickerItem {
   className?: string;
 }
 
+/** Mục dài nhất ≤ SHORT ký tự → nút vừa mục đó; dài hơn / chưa có mục → cỡ chung PICKER_CH ký tự. */
+const SHORT = 12;
+const PICKER_CH = 24;
+
 /**
  * Dropdown tự vẽ thay cho <select> — kiểu nút nhánh của GitHub Desktop:
  * bấm mở panel, có ô lọc, chia nhóm, đánh dấu mục đang chọn.
@@ -39,6 +43,7 @@ export function Picker({
   onOpen,
   collapsibleGroups,
   busy,
+  width,
 }: {
   label: ReactNode;
   items: PickerItem[];
@@ -63,6 +68,9 @@ export function Picker({
   /** Nhóm (có tên) thành thư mục gập/mở được, MẶC ĐỊNH ĐÓNG mỗi lần mở panel; đang lọc thì mở hết nhóm có mục khớp.
    *  Bàn phím: tiêu đề nhóm nằm trong vòng ↑/↓, Enter/Space/→ mở, ← đóng. */
   collapsibleGroups?: boolean;
+  /** Bề rộng nút: số = px; `"fixed"` = luôn cỡ chung PICKER_CH — dùng cho danh sách ĐỘNG (db, nhánh, repo, query đã lưu…)
+   *  vì danh sách lúc đầu có thể toàn tên ngắn → theo quy tắc enum nút sẽ nhỏ rồi đổi cỡ khi danh sách đổi. */
+  width?: number | "fixed";
 }) {
   const tr = useT();
   const [open, setOpen] = useState(!!autoOpen);
@@ -197,15 +205,22 @@ export function Picker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, !!pos]);
 
-  // Bề rộng nút cố định theo mục DÀI NHẤT (kẹp 28 ký tự) → chọn mục khác không làm nút co giãn, xô lệch
-  // các thứ bên cạnh. Chữ dài hơn thì cắt "…".
-  const minCh = useMemo(() => Math.min(28, items.reduce((m, it) => Math.max(m, it.label.length), 0)), [items]);
+  // Bề rộng nút CỐ ĐỊNH (không giãn theo nhãn đang chọn, không đổi khi danh sách nạp xong) → không xô lệch
+  // các thứ bên cạnh; chữ dài hơn thì cắt "…" (title của nút / panel vẫn có tên đủ).
+  // - Danh sách ngắn cố định (enum: GET/POST, kiểu cột, dev/staging…: mọi mục ≤ SHORT ký tự) → vừa mục dài nhất.
+  // - Còn lại (tên db, nhánh, repo, query đã lưu… — dài/nạp sau) → một cỡ chung PICKER_CH.
+  const widthCss = useMemo(() => {
+    if (typeof width === "number") return `${width}px`;
+    if (width === "fixed") return `calc(${PICKER_CH}ch + 34px)`;
+    const longest = items.reduce((m, it) => Math.max(m, it.label.length), 0);
+    return `calc(${longest > 0 && longest <= SHORT ? longest : PICKER_CH}ch + 34px)`;
+  }, [items, width]);
 
   return (
     <div className="picker" ref={box}>
       <button
         className={`picker-btn ${open ? "open" : ""}`}
-        style={minCh ? { minWidth: `calc(${minCh}ch + 34px)` } : undefined}
+        style={{ "--picker-w": widthCss } as React.CSSProperties}
         ref={btn}
         title={title}
         disabled={disabled}
