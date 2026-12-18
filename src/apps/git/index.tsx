@@ -1023,7 +1023,7 @@ function RepoView({ tab }: { tab: Tab }) {
               <GitCommitHorizontal /><span className="ellipsis">{tr("git.tabChanges")}</span>{status && files.length > 0 && <span className="badge">{files.length}</span>}
             </button>
             <button role="tab" aria-selected={leftTab === "history"} className={leftTab === "history" ? "on" : ""} onClick={() => setLeftTab("history")}>
-              <History /><span className="ellipsis">{tr("git.tabHistory")}</span>{histLoaded && history.length > 0 && <span className="badge">{history.length}{histMore ? "+" : ""}</span>}
+              <History /><span className="ellipsis">{tr("git.tabHistory")}</span>
             </button>
           </div>
           {leftTab === "history" ? (

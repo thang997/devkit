@@ -162,7 +162,6 @@ export const CommitView = memo(function CommitView({ text, commit, onCopy }: { t
   const [open, setOpen] = useState(() => localStorage.getItem("git.commitHeadOpen") === "1");
   const toggle = () => setOpen((v) => { localStorage.setItem("git.commitHeadOpen", v ? "0" : "1"); return !v; });
   useEffect(() => setSel(0), [commit.hash]);
-  const [add, del] = useMemo(() => [files.reduce((a, f) => a + f.add, 0), files.reduce((a, f) => a + f.del, 0)], [files]);
   const file = files[Math.min(sel, files.length - 1)];
   // Không parse được (lỗi git…) → hiện chữ thô.
   if (!files.length && !info.subject) return <div className="dv mono"><div className="dv-raw">{text}</div></div>;
@@ -191,8 +190,6 @@ export const CommitView = memo(function CommitView({ text, commit, onCopy }: { t
               <span title={date.toString()}>· {date.toLocaleString()}</span>
               <span className="mono">· {commit.short}</span>
               <span>· {files.length} {tr("git.files")}</span>
-              <span className="cv-add">+{add}</span>
-              <span className="cv-del">−{del}</span>
             </span>
           )}
         </div>
@@ -213,8 +210,6 @@ export const CommitView = memo(function CommitView({ text, commit, onCopy }: { t
           {info.merge && <span className="mono">· merge {info.merge}</span>}
           <span className="grow" />
           <span>{tr("git.filesChangedCount", { n: files.length })}</span>
-          <span className="cv-add">+{add}</span>
-          <span className="cv-del">−{del}</span>
         </div>}
       </div>
       {files.length ? (
@@ -226,7 +221,7 @@ export const CommitView = memo(function CommitView({ text, commit, onCopy }: { t
           <div className="cv-diff">
             {file && (
               <>
-                <DiffHead title={`${file.oldPath ? `${file.oldPath} → ` : ""}${file.path}`} add={file.binary ? undefined : file.add} del={file.del} />
+                <DiffHead title={`${file.oldPath ? `${file.oldPath} → ` : ""}${file.path}`} />
                 <DiffBody file={file} />
               </>
             )}
@@ -255,7 +250,6 @@ const CvFileRow = memo(function CvFileRow({ f, i, on, onSelect }: { f: DiffFile;
         <span className="cv-fname">{f.path.slice(slash + 1)}</span>
         {slash > 0 && <span className="muted small"> {f.path.slice(0, slash)}</span>}
       </span>
-      {!f.binary && <span className="cv-counts small"><span className="cv-add">+{f.add}</span> <span className="cv-del">−{f.del}</span></span>}
     </div>
   );
 });
