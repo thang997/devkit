@@ -102,6 +102,10 @@
 
 .git-empty .empty-repo-search input { width: 100%; padding-left: 30px; box-sizing: border-box; }
 
+.git-empty .empty-repo-head { font-size: 11px; font-weight: 600; color: var(--muted); text-align: left; padding: 6px 2px 0; }
+
+.empty-repo-ago { flex: none; font-size: 11px; margin-left: 8px; }
+
 .empty-repo-none { padding: 8px 12px; text-align: center; }
 
 .dv-inner { display: inline-block; min-width: 100%; padding-bottom: 6px; }

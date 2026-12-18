@@ -3,7 +3,7 @@ import { Welcome } from "../../shell/Welcome";
 import "./git.css";
 import { Swap } from "../../shell/Swap";
 import { copyText } from "../../shell/clipboard";
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import type { AppModule, Tab } from "../types";
@@ -21,11 +21,12 @@ import { CommitView, FileDiff } from "./DiffParts";
 import { Archive, ArchiveRestore, ArrowDownToLine, ArrowUpFromLine, Check, Cloud, CloudDownload, Copy, Download, Ellipsis, ExternalLink, EyeOff, FolderGit2, FolderOpen, GitBranch, GitBranchPlus, GitCommitHorizontal, GitMerge, History, LogIn, LogOut, Minus, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Settings, Trash2, Undo2, Upload, X } from "lucide-react";
 import { joinMessage, splitMessage, SUMMARY_LIMIT, syncState } from "./sync";
 import { useIgnoreWs } from "./diffPrefs";
-import { refreshAllSummaries, repoName, setSummaryFrom, useRepos, type Repo } from "./repos";
+import { recentKey, refreshAllSummaries, repoName, setSummaryFrom, useRepos, type Repo } from "./repos";
 import { initTrace, toggleTrace, traceDone, traceOn, traceStep } from "./trace";
 import { openRepoSettings, RepoSettingsHost } from "./RepoSettings";
 
 function openRepo(r: Repo) {
+  useRepos.getState().touch(r.path);
   useWorkbench.getState().openTab({ id: `git:${r.path}`, appId: "git", title: r.name, payload: { path: r.path } });
 }
 
@@ -1826,22 +1827,36 @@ function GitTab({ tab }: { tab: Tab }) {
   return <RepoView tab={tab} />;
 }
 
+/** Số repo tối đa trong nhóm "Mở gần đây" ở màn hình chính. */
+const RECENT_MAX = 5;
+
 /** Bỏ dấu tiếng Việt + chữ thường để lọc repo. */
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
 
 function GitEmpty() {
   const tr = useT();
   const repos = useRepos((s) => s.repos);
+  const recent = useRepos((s) => s.recent);
   useEffect(() => { void refreshAllSummaries(); }, []);
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   /** Lọc theo tên + đường dẫn, mọi từ gõ vào đều phải khớp (không phân biệt dấu / hoa thường). */
-  const shown = useMemo(() => {
-    const words = fold(q).split(/s+/).filter(Boolean);
-    if (!words.length) return repos;
-    return repos.filter((r) => { const h = fold(`${r.name} ${r.path}`); return words.every((w) => h.includes(w)); });
-  }, [repos, q]);
+  const at = (r: Repo) => recent[recentKey(r.path)] ?? 0;
+  /** Chưa gõ lọc: tối đa RECENT_MAX repo mở gần nhất lên đầu (nhóm "Mở gần đây"), còn lại theo tên.
+   *  Đang lọc: kết quả cũng xếp repo mở gần hơn lên trước. */
+  const { shown, nRecent } = useMemo(() => {
+    const words = fold(q).split(/\s+/).filter(Boolean);
+    const byRecent = (a: Repo, b: Repo) => at(b) - at(a);
+    if (words.length) {
+      const hit = repos.filter((r) => { const h = fold(`${r.name} ${r.path}`); return words.every((w) => h.includes(w)); });
+      return { shown: [...hit].sort(byRecent), nRecent: 0 };
+    }
+    const top = repos.filter((r) => at(r) > 0).sort(byRecent).slice(0, RECENT_MAX);
+    const topSet = new Set(top);
+    return { shown: [...top, ...repos.filter((r) => !topSet.has(r))], nRecent: top.length };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repos, recent, q]);
   const cur = Math.min(sel, Math.max(0, shown.length - 1));
   useLayoutEffect(() => {
     listRef.current?.querySelector<HTMLElement>(`[data-i="${cur}"]`)?.scrollIntoView({ block: "nearest" });
@@ -1880,8 +1895,10 @@ function GitEmpty() {
           </div>
           <div className="empty-repo-list" ref={listRef}>
             {shown.map((r, i) => (
+              <Fragment key={r.path}>
+              {nRecent > 0 && i === 0 && <div className="empty-repo-head">{tr("git.recentRepos")}</div>}
+              {nRecent > 0 && i === nRecent && i < shown.length && <div className="empty-repo-head">{tr("git.allRepos")}</div>}
               <button
-                key={r.path}
                 data-i={i}
                 className={`empty-repo ${i === cur ? "hi" : ""}`}
                 onClick={() => openRepo(r)}
@@ -1889,7 +1906,9 @@ function GitEmpty() {
                 title={r.path}
               >
                 <FolderGit2 /><span className="grow ellipsis">{r.name}</span>
+                {i < nRecent && <span className="empty-repo-ago muted">{ago(at(r))}</span>}
               </button>
+              </Fragment>
             ))}
             {!shown.length && <div className="muted empty-repo-none">{tr("git.noRepoMatch")}</div>}
           </div>

@@ -28,8 +28,21 @@ const load = (): Repo[] => {
 const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
 export const repoName = (p: string) => norm(p).split("/").pop() || p;
 
+/** Lần mở gần nhất của từng repo (giây unix), khoá = đường dẫn chữ thường. */
+const RECENT_KEY = "devstation.git.recentOpen";
+const loadRecent = (): Record<string, number> => {
+  try {
+    return JSON.parse(localStorage.getItem(RECENT_KEY) ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+};
+export const recentKey = (p: string) => norm(p).toLowerCase();
+
 interface RepoStore {
   repos: Repo[];
+  recent: Record<string, number>;
+  touch: (path: string) => void;
   summaries: Record<string, Summary>;
   add: (paths: string[]) => number;
   remove: (path: string) => void;
@@ -38,6 +51,13 @@ interface RepoStore {
 
 export const useRepos = create<RepoStore>((set, get) => ({
   repos: load(),
+  recent: loadRecent(),
+  touch: (path) => {
+    // Đọc lại từ localStorage: cửa sổ khác có thể vừa ghi.
+    const recent = { ...loadRecent(), [recentKey(path)]: Math.floor(Date.now() / 1000) };
+    localStorage.setItem(RECENT_KEY, JSON.stringify(recent));
+    set({ recent });
+  },
   summaries: {},
   add: (paths) => {
     const have = new Set(get().repos.map((r) => r.path.toLowerCase()));
@@ -53,7 +73,10 @@ export const useRepos = create<RepoStore>((set, get) => ({
   remove: (path) => {
     const repos = get().repos.filter((r) => r.path !== path);
     localStorage.setItem(KEY, JSON.stringify(repos));
-    set({ repos });
+    const recent = { ...loadRecent() };
+    delete recent[recentKey(path)];
+    localStorage.setItem(RECENT_KEY, JSON.stringify(recent));
+    set({ repos, recent });
   },
   setSummary: (path, s) => set((st) => ({ summaries: { ...st.summaries, [path]: s } })),
 }));

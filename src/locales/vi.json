@@ -561,6 +561,8 @@
     "filterBranches": "Lọc nhánh…",
     "filterRepository": "Lọc repository…",
     "noRepoMatch": "Không có repository nào khớp",
+    "recentRepos": "Mở gần đây",
+    "allRepos": "Tất cả repository",
     "forceDelete": "Xoá ép",
     "gitAccount": "Tài khoản Git…",
     "gitAccount2": "Tài khoản Git",

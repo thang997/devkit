@@ -561,6 +561,8 @@
     "filterBranches": "Filter branches…",
     "filterRepository": "Filter repository…",
     "noRepoMatch": "No repository matches",
+    "recentRepos": "Recently opened",
+    "allRepos": "All repositories",
     "forceDelete": "Force delete",
     "gitAccount": "Git account…",
     "gitAccount2": "Git account",
