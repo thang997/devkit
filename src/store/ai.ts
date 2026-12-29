@@ -1,6 +1,6 @@
 /**
  * Cấu hình dịch vụ AI dùng chung (app Settings ghi, app khác đọc — vd. Video Translate dịch phụ đề bằng AI).
- * Key nằm ở keyring phía Rust (service "DevStation AI", tài khoản = id mục) — ở đây chỉ phần không bí mật.
+ * Key nằm ở keyring phía Rust (service "DevKit AI", tài khoản = id mục) — ở đây chỉ phần không bí mật.
  * Đặt ở store (không phải trong app Settings) vì app không được import tĩnh app khác.
  */
 import type { TKey } from "./lang";
@@ -34,7 +34,7 @@ export const providerOf = (id: string) => AI_PROVIDERS.find((p) => p.id === id) 
 
 /** Một mục cấu hình AI (phần không bí mật; key ở keyring theo `id`). */
 export interface AiEntry { id: string; provider: string; label: string; baseUrl?: string; model?: string }
-export const AI_KEY = "devstation.settings.aiKeys";
+export const AI_KEY = "devkit.settings.aiKeys";
 /** Đọc danh sách mục AI — agent sau này dùng (key lấy phía Rust theo `id`). */
 export function readAiEntries(): AiEntry[] {
   try { const v = JSON.parse(localStorage.getItem(AI_KEY) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; }

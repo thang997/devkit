@@ -16,7 +16,7 @@ export interface Summary {
 }
 
 // Tạm lưu localStorage; khi có SQLite (giai đoạn 1) sẽ chuyển sang đó.
-const KEY = "devstation.git.repos";
+const KEY = "devkit.git.repos";
 const load = (): Repo[] => {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? "[]");
@@ -29,7 +29,7 @@ const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
 export const repoName = (p: string) => norm(p).split("/").pop() || p;
 
 /** Lần mở gần nhất của từng repo (giây unix), khoá = đường dẫn chữ thường. */
-const RECENT_KEY = "devstation.git.recentOpen";
+const RECENT_KEY = "devkit.git.recentOpen";
 const loadRecent = (): Record<string, number> => {
   try {
     return JSON.parse(localStorage.getItem(RECENT_KEY) ?? "{}") ?? {};

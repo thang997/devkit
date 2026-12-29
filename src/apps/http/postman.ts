@@ -1,5 +1,5 @@
 /**
- * Import collection Postman (v2.0 / v2.1, file .json export từ Postman) → cây collection của DevStation.
+ * Import collection Postman (v2.0 / v2.1, file .json export từ Postman) → cây collection của DevKit.
  * Postman dùng chung cú pháp {{biến}} nên URL/header/body giữ nguyên được.
  */
 import type { Auth, Header } from "./api";
@@ -49,7 +49,7 @@ function urlOf(u: Any): string {
   return `${proto}${host}${port}${path ? `/${path}` : ""}${q ? `?${q}` : ""}`;
 }
 
-/** Chuyển auth Postman → Auth của DevStation. `null` = "kế thừa" (không khai báo). */
+/** Chuyển auth Postman → Auth của DevKit. `null` = "kế thừa" (không khai báo). */
 function convertAuth(a: Any): { auth: Auth; queryParam?: [string, string] } | null {
   if (!a || typeof a !== "object" || !a.type) return null;
   switch (a.type) {
@@ -62,7 +62,7 @@ function convertAuth(a: Any): { auth: Auth; queryParam?: [string, string] } | nu
     case "apikey": {
       const key = authField(a, "apikey", "key");
       const value = authField(a, "apikey", "value");
-      // API key đặt ở query → thêm vào URL (Auth của DevStation chỉ gắn header).
+      // API key đặt ở query → thêm vào URL (Auth của DevKit chỉ gắn header).
       if (authField(a, "apikey", "in") === "query") return { auth: NO_AUTH, queryParam: [key, value] };
       return { auth: { ...NO_AUTH, type: "apikey", key, value } };
     }

@@ -9,7 +9,7 @@ export interface SavedQuery {
   updatedAt: number;
 }
 
-const KEY = "devstation.db.queries";
+const KEY = "devkit.db.queries";
 
 function load(): SavedQuery[] {
   try {

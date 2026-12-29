@@ -124,7 +124,7 @@ export const loadedApp = (id: AppId) => ready.get(id);
 /* ── Thứ tự app do người dùng sắp (kéo-thả trong launcher) ──
  * Lưu localStorage; thứ tự này quyết định cả phím tắt Ctrl+1..9. App mới chưa có trong danh sách lưu
  * thì nối vào cuối theo thứ tự khai báo ở APPS. Đồng bộ giữa các cửa sổ qua sự kiện `storage`. */
-const ORDER_KEY = "devstation.appOrder";
+const ORDER_KEY = "devkit.appOrder";
 const readOrder = (): AppManifest[] => {
   let ids: string[] = [];
   try { ids = JSON.parse(localStorage.getItem(ORDER_KEY) ?? "[]"); } catch { /* bỏ qua */ }

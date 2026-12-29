@@ -3,8 +3,8 @@
 //! - **Đóng cửa sổ cuối cùng = thu xuống khay** (không thoát): JS gọi `tray_close_request` trong `onCloseRequested`
 //!   (windows.ts) → còn đúng một cửa sổ `main`/`app-*` đang hiện thì Rust ẩn nó và trả true (JS chặn huỷ cửa sổ).
 //!   App vẫn chạy: phiên SSH, tunnel nền, kiểm tra cập nhật… Bấm icon = hiện lại. Tắt hẳn: menu "Thoát Dev Kit".
-//!   Tắt tuỳ chọn → đóng cửa sổ cuối là thoát như cũ. Lưu ở `%LOCALAPPDATA%/DevStation/tray.json`.
-//! - **Menu chuột phải**: mở DevStation · mở app (cửa sổ đang ẩn nhận `ds-tray-launch` → `launchApp`) · tunnel nền
+//!   Tắt tuỳ chọn → đóng cửa sổ cuối là thoát như cũ. Lưu ở `%LOCALAPPDATA%/DevKit/tray.json`.
+//! - **Menu chuột phải**: mở DevKit · mở app (cửa sổ đang ẩn nhận `ds-tray-launch` → `launchApp`) · tunnel nền
 //!   (bật/tắt từng cái, dừng tất cả — `tunsup.rs`) · đóng = thu xuống khay · khởi động cùng Windows (chạy ẩn `--tray`) · thoát.
 //! - Ngôn ngữ menu theo app (`tray_set_lang`, cửa sổ gọi khi mở / đổi EN-VI).
 //! - **Ctrl+Space khi Dev Kit không ở phía trước** = gọi Dev Kit lên (`hotkey_*`): phím tắt TOÀN HỆ THỐNG được đăng ký
@@ -20,7 +20,7 @@ use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem,
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry};
 
-const TRAY_ID: &str = "devstation";
+const TRAY_ID: &str = "devkit";
 /// Đối số khi Windows tự chạy app lúc đăng nhập: mở ẩn dưới khay.
 pub const ARG_TRAY: &str = "--tray";
 #[cfg(windows)]
@@ -137,8 +137,8 @@ pub fn on_focus(app: &AppHandle, label: &str, focused: bool) {
 fn settings_file() -> std::path::PathBuf {
     std::env::var_os("LOCALAPPDATA")
         .map(std::path::PathBuf::from)
-        .map(|p| p.join("DevStation"))
-        .unwrap_or_else(|| std::env::temp_dir().join("devstation"))
+        .map(|p| p.join("DevKit"))
+        .unwrap_or_else(|| std::env::temp_dir().join("devkit"))
         .join("tray.json")
 }
 
@@ -160,7 +160,7 @@ fn write_close_to_tray(on: bool) {
 
 #[cfg(windows)]
 fn autostart_on() -> bool {
-    crate::pdf::winreg::get(RUN_KEY, Some("DevStation")).is_some()
+    crate::pdf::winreg::get(RUN_KEY, Some("DevKit")).is_some()
 }
 #[cfg(not(windows))]
 fn autostart_on() -> bool {
@@ -171,10 +171,10 @@ fn autostart_on() -> bool {
 fn set_autostart(on: bool) {
     if on {
         if let Ok(exe) = std::env::current_exe() {
-            let _ = crate::pdf::winreg::set(RUN_KEY, Some("DevStation"), &format!("\"{}\" {ARG_TRAY}", exe.display()));
+            let _ = crate::pdf::winreg::set(RUN_KEY, Some("DevKit"), &format!("\"{}\" {ARG_TRAY}", exe.display()));
         }
     } else {
-        crate::pdf::winreg::del_value(RUN_KEY, "DevStation");
+        crate::pdf::winreg::del_value(RUN_KEY, "DevKit");
     }
 }
 
@@ -307,7 +307,7 @@ fn app_windows(app: &AppHandle) -> Vec<WebviewWindow> {
     v
 }
 
-/// Hiện lại DevStation: cửa sổ dùng gần nhất nếu còn hiện, không thì cửa sổ đang hiện/thu nhỏ (ưu tiên main), cửa sổ đang
+/// Hiện lại DevKit: cửa sổ dùng gần nhất nếu còn hiện, không thì cửa sổ đang hiện/thu nhỏ (ưu tiên main), cửa sổ đang
 /// ẩn; không còn cửa sổ nào → mở màn hình chính.
 pub fn show_any(app: &AppHandle) -> Option<WebviewWindow> {
     let wins = app_windows(app);

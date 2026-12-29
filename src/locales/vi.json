@@ -2466,7 +2466,7 @@
     "mcpCopyCmd": "Copy lệnh",
     "mcpJsonHint": "Hoặc thêm vào .mcp.json / MCP client khác:",
     "mcpCopyJson": "Copy JSON",
-    "mcpTools": "Công cụ: devstation_list · db_query · db_schema · redis_command · ssh_exec · http_request · run_folder · load_test · websocket · grpc · mq · mock · tunnel",
+    "mcpTools": "Công cụ: devkit_list · db_query · db_schema · redis_command · ssh_exec · http_request · run_folder · load_test · websocket · grpc · mq · mock · tunnel",
     "deeplHint": "Gói miễn phí: 500.000 ký tự/tháng. Có key thì Video Translate (và Web Translate khi chọn \"DeepL\") dịch bằng DeepL, hết hạn mức hoặc DeepL lỗi thì tự chuyển Google miễn phí. Không có key thì dùng Google miễn phí luôn.",
     "deeplLeft": "còn {left} / {limit} ký tự tháng này",
     "deeplQuotaOut": "Đã hết hạn mức miễn phí tháng này",

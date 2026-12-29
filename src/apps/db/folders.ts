@@ -8,7 +8,7 @@ export interface DbFolder {
   open: boolean;
 }
 
-const KEY = "devstation.db.folders";
+const KEY = "devkit.db.folders";
 
 function load(): DbFolder[] {
   try {

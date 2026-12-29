@@ -96,7 +96,7 @@ export const scenes = [
     name: "editor",
     query: "?app=editor",
     load: 3500,
-    storage: { "devstation.editor.session": session },
+    storage: { "devkit.editor.session": session },
     handlers: `(() => {
       window.isTauri = true;
       const files = ${JSON.stringify(Object.fromEntries(Object.entries(files).map(([k, v]) => [ROOT + k, v])))};

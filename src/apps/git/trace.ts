@@ -10,7 +10,7 @@ import { repoName } from "./repos";
  * - UI ghi từng bước nạp repo (`traceStep`) và tổng (`traceDone`) → biết phần nào chậm: git hay vẽ giao diện.
  * Tắt thì không phát event, `traceStep` không làm gì.
  */
-const KEY = "devstation.git.trace";
+const KEY = "devkit.git.trace";
 let on = localStorage.getItem(KEY) === "1";
 let listening = false;
 

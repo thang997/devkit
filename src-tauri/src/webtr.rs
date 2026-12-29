@@ -16,7 +16,7 @@ use serde_json::Value;
 use tauri::plugin::{Builder, TauriPlugin};
 use tauri::{AppHandle, Runtime, WebviewUrl, WebviewWindowBuilder};
 
-const KEYRING_SERVICE: &str = "DevStation Translate";
+const KEYRING_SERVICE: &str = "DevKit Translate";
 /// Giới hạn mỗi lần trang gọi (chống trang lạ đốt hạn mức dịch).
 const MAX_ITEMS: usize = 300;
 const MAX_ITEM_CHARS: usize = 5_000;
@@ -38,7 +38,7 @@ fn windows() -> &'static Mutex<HashMap<String, TrCfg>> {
     W.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// Cache bản dịch theo câu, LƯU XUỐNG ĐĨA (`%LOCALAPPDATA%/DevStation/webtr-cache.json`) → mở lại trang / trang cùng
+/// Cache bản dịch theo câu, LƯU XUỐNG ĐĨA (`%LOCALAPPDATA%/DevKit/webtr-cache.json`) → mở lại trang / trang cùng
 /// site (menu, footer lặp lại) hiện bản dịch ngay, không gọi dịch vụ. Ghi trễ ~3s sau lần thêm mới.
 fn cache() -> &'static Mutex<HashMap<String, String>> {
     static C: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
@@ -54,7 +54,7 @@ const CACHE_MAX: usize = 80_000;
 
 fn cache_path() -> std::path::PathBuf {
     let base = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    base.join("DevStation").join("webtr-cache.json")
+    base.join("DevKit").join("webtr-cache.json")
 }
 
 static SAVE_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -85,14 +85,14 @@ fn http() -> &'static reqwest::Client {
     H.get_or_init(|| {
         reqwest::Client::builder()
             .timeout(Duration::from_secs(25))
-            .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) DevStation")
+            .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) DevKit")
             .build()
             .unwrap_or_default()
     })
 }
 
 fn key_of(provider: &str) -> Option<String> {
-    keyring::Entry::new(KEYRING_SERVICE, provider).ok()?.get_password().ok().filter(|k| !k.trim().is_empty())
+    crate::legacy::secret(KEYRING_SERVICE, provider).ok()?.get_password().ok().filter(|k| !k.trim().is_empty())
 }
 
 /* ───────────────────────── Dịch vụ dịch ───────────────────────── */
@@ -308,7 +308,7 @@ pub async fn webtr_open(app: AppHandle, url: String, cfg: TrCfg, ui: Value) -> R
     let script = format!("window.__DSTR_BOOT__ = {boot};\n{INJECT}");
     let host = parsed.host_str().unwrap_or("").to_string();
     let w = WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(parsed))
-        .title(format!("DevStation — Translate · {host}"))
+        .title(format!("Dev Kit — Translate · {host}"))
         .inner_size(1200.0, 860.0)
         .initialization_script(&script)
         .build()
@@ -335,7 +335,7 @@ pub async fn webtr_test(cfg: TrCfg) -> Result<String, String> {
 
 #[tauri::command]
 pub fn webtr_save_key(provider: String, key: String) -> Result<(), String> {
-    keyring::Entry::new(KEYRING_SERVICE, &provider).map_err(|e| e.to_string())?.set_password(key.trim()).map_err(|e| e.to_string())
+    crate::legacy::secret(KEYRING_SERVICE, &provider).map_err(|e| e.to_string())?.set_password(key.trim()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -345,7 +345,7 @@ pub fn webtr_has_key(provider: String) -> bool {
 
 #[tauri::command]
 pub fn webtr_forget_key(provider: String) -> Result<(), String> {
-    if let Ok(e) = keyring::Entry::new(KEYRING_SERVICE, &provider) {
+    if let Ok(e) = crate::legacy::secret(KEYRING_SERVICE, &provider) {
         let _ = e.delete_credential();
     }
     Ok(())

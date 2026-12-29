@@ -25,7 +25,7 @@ export const newConn = (): RegConn => ({
   savePw: true,
 });
 
-const KEY = "devstation.registry.connections";
+const KEY = "devkit.registry.connections";
 const load = (): RegConn[] => {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? "[]");

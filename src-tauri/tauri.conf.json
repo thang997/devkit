@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "DevStation",
-  "version": "0.9.10",
-  "identifier": "vn.pontea.devstation",
+  "productName": "DevKit",
+  "version": "0.9.11",
+  "identifier": "vn.pontea.devkit",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1430",

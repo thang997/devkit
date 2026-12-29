@@ -400,7 +400,7 @@ pub async fn redis_info(state: State<'_, RedisState>, id: String, section: Optio
 
 /* ── Lưu mật khẩu Redis vào kho của hệ điều hành (giống app DB) ── */
 fn pw_entry(id: &str) -> Option<keyring::Entry> {
-    keyring::Entry::new("DevStation Redis", id).ok()
+    crate::legacy::secret("DevKit Redis", id).ok()
 }
 #[tauri::command]
 pub fn redis_save_password(id: String, password: String) -> Result<(), String> {

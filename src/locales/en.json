@@ -2466,7 +2466,7 @@
     "mcpCopyCmd": "Copy command",
     "mcpJsonHint": "Or add to .mcp.json / another MCP client:",
     "mcpCopyJson": "Copy JSON",
-    "mcpTools": "Tools: devstation_list · db_query · db_schema · redis_command · ssh_exec · http_request · run_folder · load_test · websocket · grpc · mq · mock · tunnel",
+    "mcpTools": "Tools: devkit_list · db_query · db_schema · redis_command · ssh_exec · http_request · run_folder · load_test · websocket · grpc · mq · mock · tunnel",
     "deeplHint": "Free plan: 500,000 characters/month. With a key, Video Translate (and Web Translate when \"DeepL\" is selected) translates with DeepL and switches to Google (free) automatically when the quota runs out or DeepL fails. Without a key, Google (free) is used directly.",
     "deeplLeft": "{left} / {limit} characters left this month",
     "deeplQuotaOut": "Free quota used up this month",

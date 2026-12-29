@@ -1,5 +1,5 @@
 /**
- * Công cụ MCP của DevStation (chạy trong cửa sổ ẨN `mcp`, xem src-tauri/src/mcp.rs).
+ * Công cụ MCP của DevKit (chạy trong cửa sổ ẨN `mcp`, xem src-tauri/src/mcp.rs).
  * Dùng kết nối ĐÃ LƯU của các app (đọc thẳng localStorage — cùng origin) + mật khẩu trong keyring, gọi lệnh Tauri
  * của từng app (cửa sổ `mcp` được cấp quyền db/redis/ssh/http — perms.rs).
  *
@@ -42,14 +42,14 @@ interface ReqNode { kind: "req"; id: string; name: string; req: { method: string
 interface FolderNode { kind: "folder"; id: string; name: string; children: (ReqNode | FolderNode)[]; prod?: boolean; env?: string; vars?: Record<string, string>; mock?: { port: number; lan?: boolean; cors?: boolean } }
 interface HttpEnv { id: string; name: string; kind: string; vars: Record<string, string> }
 
-const dbConns = () => ls<DbConn[]>("devstation.db.connections", []);
-const redisConns = () => ls<RedisConn[]>("devstation.redis.connections", []);
-const hosts = () => ls<Host[]>("devstation.ssh.hosts", []);
-const tunnels = () => ls<Tunnel[]>("devstation.ssh.tunnels", []);
-const httpTree = () => ls<(ReqNode | FolderNode)[]>("devstation.http.collections", []);
-const httpVars = () => ls<Record<string, string>>("devstation.http.vars", {});
+const dbConns = () => ls<DbConn[]>("devkit.db.connections", []);
+const redisConns = () => ls<RedisConn[]>("devkit.redis.connections", []);
+const hosts = () => ls<Host[]>("devkit.ssh.hosts", []);
+const tunnels = () => ls<Tunnel[]>("devkit.ssh.tunnels", []);
+const httpTree = () => ls<(ReqNode | FolderNode)[]>("devkit.http.collections", []);
+const httpVars = () => ls<Record<string, string>>("devkit.http.vars", {});
 const httpEnvs = () => {
-  const s = ls<{ list?: HttpEnv[]; active?: string | null }>("devstation.http.envs", {});
+  const s = ls<{ list?: HttpEnv[]; active?: string | null }>("devkit.http.envs", {});
   return { list: Array.isArray(s.list) ? s.list.filter((e) => e && typeof e.id === "string") : [], active: s.active ?? null };
 };
 
@@ -345,12 +345,12 @@ function text(v: unknown) {
   return s;
 }
 
-const conn = { type: "string", description: "Tên hoặc id kết nối đã lưu (xem devstation_list)" };
+const conn = { type: "string", description: "Tên hoặc id kết nối đã lưu (xem devkit_list)" };
 const allowProd = { type: "boolean", description: "Cho phép lệnh GHI trên kết nối PROD. CHỈ đặt true khi người dùng yêu cầu rõ ràng." };
 
 export const TOOLS: ToolDef[] = [
   {
-    name: "devstation_list",
+    name: "devkit_list",
     description: "Liệt kê kết nối/đối tượng đã lưu trong Dev Kit: kết nối Database, Redis, host SSH, tunnel, request HTTP đã lưu. Không chứa mật khẩu.",
     inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["all", "db", "redis", "ssh", "tunnel", "http"], description: "Mặc định all" } } },
     annotations: { readOnlyHint: true },
@@ -457,7 +457,7 @@ export const TOOLS: ToolDef[] = [
       type: "object",
       properties: {
         saved: { type: "string", description: "Tên (đường dẫn 'Thư mục / Tên') hoặc id request đã lưu" },
-        environment: { type: "string", description: "Tên/id environment HTTP (xem devstation_list → httpEnvironments); 'none' = không dùng; bỏ trống = environment đang chọn trong app" },
+        environment: { type: "string", description: "Tên/id environment HTTP (xem devkit_list → httpEnvironments); 'none' = không dùng; bỏ trống = environment đang chọn trong app" },
         method: { type: "string" }, url: { type: "string" },
         headers: { type: "object", additionalProperties: { type: "string" } },
         body: { type: "string" }, insecure: { type: "boolean", description: "Bỏ kiểm tra chứng chỉ TLS" },

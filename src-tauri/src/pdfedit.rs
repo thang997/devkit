@@ -69,7 +69,7 @@ pub async fn pdf_temp_bytes(request: tauri::ipc::Request<'_>) -> Result<String, 
 }
 
 fn temp_dir() -> Result<PathBuf, String> {
-    let d = std::env::temp_dir().join("devstation-pdf");
+    let d = std::env::temp_dir().join("devkit-pdf");
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     Ok(d)
 }

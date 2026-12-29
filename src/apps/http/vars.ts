@@ -4,7 +4,7 @@ import { runSandboxed, syntaxCheck, type HostFn } from "./scriptEngine";
 import { activeEnvVars, setActiveEnvVar } from "./envs";
 
 /** Biến môi trường dùng chung cho mọi request: thay {{tên}} lúc gửi, set bằng Script sau response. */
-const KEY = "devstation.http.vars";
+const KEY = "devkit.http.vars";
 
 function load(): Record<string, string> {
   try {

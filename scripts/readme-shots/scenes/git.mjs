@@ -1,7 +1,7 @@
 // Cảnh: app Git với repo giả "web-shop" (Changes + diff, History + commit). Xem đầu shoot.mjs về cách viết cảnh.
 const ROOT = "D:/work/acme";
 const storage = {
-  "devstation.git.repos": [
+  "devkit.git.repos": [
     { path: `${ROOT}/api-gateway`, name: "api-gateway" },
     { path: `${ROOT}/design-system`, name: "design-system" },
     { path: `${ROOT}/infra`, name: "infra" },

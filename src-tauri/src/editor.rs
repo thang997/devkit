@@ -125,7 +125,7 @@ pub(crate) fn write_in_place(dest: &std::path::Path, data: &[u8]) -> Result<(), 
     if !dest.exists() {
         return std::fs::write(dest, data).map_err(|e| e.to_string());
     }
-    let dir = std::env::temp_dir().join("devstation-editor");
+    let dir = std::env::temp_dir().join("devkit-editor");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let name = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
@@ -287,7 +287,7 @@ pub const TEXT_EXTS: &[&str] = &[
     ".txt", ".log", ".json", ".xml", ".yaml", ".yml", ".ini", ".conf", ".cfg", ".env", ".properties", ".toml", ".md", ".csv",
     ".js", ".ts", ".sql", ".sh", ".ps1", ".html", ".css",
 ];
-const PROGID: &str = "DevStation.Text";
+const PROGID: &str = "DevKit.Text";
 const OPT_OUT: &str = "TextUnregistered";
 
 #[derive(Serialize)]
@@ -317,17 +317,17 @@ fn write_registration(exe: &str) -> Result<(), String> {
     set(&format!("Software\\Classes\\{PROGID}\\DefaultIcon"), None, &format!("\"{exe}\",0"))?;
     set(&format!("Software\\Classes\\{PROGID}\\Application"), Some("ApplicationName"), "Dev Kit")?;
     set(&format!("Software\\Classes\\{PROGID}\\shell\\open\\command"), None, &open)?;
-    let exe_name = std::path::Path::new(exe).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "devstation.exe".into());
+    let exe_name = std::path::Path::new(exe).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "devkit.exe".into());
     set(&format!("Software\\Classes\\Applications\\{exe_name}"), Some("FriendlyAppName"), "Dev Kit")?;
     set(&format!("Software\\Classes\\Applications\\{exe_name}\\shell\\open\\command"), None, &open)?;
-    set("Software\\DevStation\\Capabilities", Some("ApplicationName"), "Dev Kit")?;
-    set("Software\\DevStation\\Capabilities", Some("ApplicationDescription"), "Dev Kit — PDF viewer, text editor")?;
+    set("Software\\DevKit\\Capabilities", Some("ApplicationName"), "Dev Kit")?;
+    set("Software\\DevKit\\Capabilities", Some("ApplicationDescription"), "Dev Kit — PDF viewer, text editor")?;
     for ext in TEXT_EXTS {
         set(&format!("Software\\Classes\\{ext}\\OpenWithProgids"), Some(PROGID), "")?;
         set(&format!("Software\\Classes\\Applications\\{exe_name}\\SupportedTypes"), Some(ext), "")?;
-        set("Software\\DevStation\\Capabilities\\FileAssociations", Some(ext), PROGID)?;
+        set("Software\\DevKit\\Capabilities\\FileAssociations", Some(ext), PROGID)?;
     }
-    set("Software\\RegisteredApplications", Some("DevStation"), "Software\\DevStation\\Capabilities")?;
+    set("Software\\RegisteredApplications", Some("DevKit"), "Software\\DevKit\\Capabilities")?;
     notify();
     Ok(())
 }
@@ -337,13 +337,13 @@ fn write_registration(exe: &str) -> Result<(), String> {
 pub fn ensure_registered() {
     use crate::pdf::winreg::get;
     let Ok(exe) = crate::pdf::exe_path() else { return };
-    if get("Software\\DevStation", Some(OPT_OUT)).as_deref() == Some("1") {
+    if get("Software\\DevKit", Some(OPT_OUT)).as_deref() == Some("1") {
         return;
     }
     let want = format!("\"{exe}\" \"%1\"");
     let ok = get(&format!("Software\\Classes\\{PROGID}\\shell\\open\\command"), None).is_some_and(|c| c.eq_ignore_ascii_case(&want))
-        && get("Software\\RegisteredApplications", Some("DevStation")).is_some()
-        && TEXT_EXTS.iter().all(|e| get("Software\\DevStation\\Capabilities\\FileAssociations", Some(e)).is_some());
+        && get("Software\\RegisteredApplications", Some("DevKit")).is_some()
+        && TEXT_EXTS.iter().all(|e| get("Software\\DevKit\\Capabilities\\FileAssociations", Some(e)).is_some());
     if !ok {
         let _ = write_registration(&exe);
     }
@@ -376,7 +376,7 @@ pub fn editor_default_status() -> TextDefaultStatus {
 }
 
 /// Đặt Editor làm app mặc định cho `ext`: ghi đăng ký rồi mở hộp thoại Windows (OpenWith.exe) cho file tạm
-/// `DevStation-default-app<ext>` — chọn xong Windows mở file đó bằng DevStation → bị bỏ qua (`is_chooser_file`).
+/// `DevKit-default-app<ext>` — chọn xong Windows mở file đó bằng DevKit → bị bỏ qua (`is_chooser_file`).
 #[tauri::command]
 pub async fn editor_register_default(ext: String) -> Result<TextDefaultStatus, String> {
     #[cfg(windows)]
@@ -386,7 +386,7 @@ pub async fn editor_register_default(ext: String) -> Result<TextDefaultStatus, S
         }
         let exe = crate::pdf::exe_path()?;
         write_registration(&exe)?;
-        crate::pdf::winreg::del_value("Software\\DevStation", OPT_OUT);
+        crate::pdf::winreg::del_value("Software\\DevKit", OPT_OUT);
         let p = std::env::temp_dir().join(format!("{}{ext}", crate::pdf::CHOOSER_STEM));
         if !p.is_file() {
             std::fs::write(&p, b"").map_err(|e| e.to_string())?;
@@ -408,19 +408,19 @@ pub fn editor_unregister_default() -> Result<(), String> {
     {
         use crate::pdf::winreg::{del_tree, del_value, has_values, notify, set};
         let exe = crate::pdf::exe_path()?;
-        let exe_name = std::path::Path::new(&exe).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "devstation.exe".into());
+        let exe_name = std::path::Path::new(&exe).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "devkit.exe".into());
         del_tree(&format!("Software\\Classes\\{PROGID}"));
         for ext in TEXT_EXTS {
             del_value(&format!("Software\\Classes\\{ext}\\OpenWithProgids"), PROGID);
             del_value(&format!("Software\\Classes\\Applications\\{exe_name}\\SupportedTypes"), ext);
-            del_value("Software\\DevStation\\Capabilities\\FileAssociations", ext);
+            del_value("Software\\DevKit\\Capabilities\\FileAssociations", ext);
         }
-        if !has_values("Software\\DevStation\\Capabilities\\FileAssociations") {
+        if !has_values("Software\\DevKit\\Capabilities\\FileAssociations") {
             del_tree(&format!("Software\\Classes\\Applications\\{exe_name}"));
-            del_tree("Software\\DevStation\\Capabilities");
-            del_value("Software\\RegisteredApplications", "DevStation");
+            del_tree("Software\\DevKit\\Capabilities");
+            del_value("Software\\RegisteredApplications", "DevKit");
         }
-        let _ = set("Software\\DevStation", Some(OPT_OUT), "1");
+        let _ = set("Software\\DevKit", Some(OPT_OUT), "1");
         notify();
         Ok(())
     }

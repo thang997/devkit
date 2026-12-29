@@ -25,7 +25,7 @@ pub struct Lyrics {
 fn http() -> &'static reqwest::Client {
     static H: OnceLock<reqwest::Client> = OnceLock::new();
     // LRCLIB đề nghị User-Agent nêu tên ứng dụng.
-    H.get_or_init(|| reqwest::Client::builder().timeout(Duration::from_secs(10)).user_agent("DevStation (lyrics lookup)").build().unwrap_or_default())
+    H.get_or_init(|| reqwest::Client::builder().timeout(Duration::from_secs(10)).user_agent("DevKit (lyrics lookup)").build().unwrap_or_default())
 }
 
 /// Chữ của lời có đúng ngôn ngữ nói không (lời bản romaji / bản dịch cùng tên bị loại).

@@ -1010,7 +1010,7 @@ function TunnelModal({ tunnel, onClose }: { tunnel: SavedTunnel; onClose: () => 
 
 /* ── Modal Docker: liệt kê container + exec vào ── */
 
-const LS_DOCKER_GROUP = "devstation.ssh.dockerGroup";
+const LS_DOCKER_GROUP = "devkit.ssh.dockerGroup";
 
 function DockerModal({ cfg, base, onClose }: { cfg: ConnectCfg; base: ExecBase; onClose: () => void }) {
   const tr = useT();
@@ -1388,7 +1388,7 @@ function SshRoot() {
   useEffect(() => {
     let un: (() => void) | undefined;
     void listen<TunBgState>("ssh-tunnel-state", (ev) => onTunnelState(ev.payload)).then((f) => { un = f; });
-    // Tunnel chạy NỀN ở Rust (tunsup.rs) — không phụ thuộc cửa sổ này; ⚡ do Rust mở lúc DevStation khởi động.
+    // Tunnel chạy NỀN ở Rust (tunsup.rs) — không phụ thuộc cửa sổ này; ⚡ do Rust mở lúc DevKit khởi động.
     // Mở app SSH → lấy trạng thái thật + gửi danh sách ⚡ (bản vừa cập nhật chưa có file → Rust mở luôn lần đầu).
     // Ở đây (View đã mount = AppHost đã xin quyền app) chứ KHÔNG ở cấp module: launcher nạp sẵn module khi rê chuột
     // qua app, lúc cửa sổ chưa có quyền SSH → lệnh bị ACL chặn.

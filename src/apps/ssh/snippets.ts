@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-/** Lệnh nhanh (snippet) dưới terminal SSH — dùng chung mọi host, localStorage `devstation.ssh.snippets`. */
+/** Lệnh nhanh (snippet) dưới terminal SSH — dùng chung mọi host, localStorage `devkit.ssh.snippets`. */
 export interface Snippet {
   id: string;
   /** Nhãn hiển thị trên chip (trống = hiện chính lệnh). */
@@ -8,7 +8,7 @@ export interface Snippet {
   cmd: string;
 }
 
-const KEY = "devstation.ssh.snippets";
+const KEY = "devkit.ssh.snippets";
 
 function load(): Snippet[] {
   try {

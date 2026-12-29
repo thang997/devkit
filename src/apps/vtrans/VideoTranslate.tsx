@@ -159,8 +159,8 @@ async function translateCuesAi(list: Cue[], from: string, to: string, e: AiEntry
   return { cues: out, info: { used: "ai", fallback: null, ai: name } };
 }
 const fmtNum = (n: number) => n.toLocaleString("vi-VN");
-const ls = (k: string, d: string) => localStorage.getItem(`devstation.vtrans.${k}`) ?? d;
-const lsSet = (k: string, v: string) => localStorage.setItem(`devstation.vtrans.${k}`, v);
+const ls = (k: string, d: string) => localStorage.getItem(`devkit.vtrans.${k}`) ?? d;
+const lsSet = (k: string, v: string) => localStorage.setItem(`devkit.vtrans.${k}`, v);
 
 /** Phụ đề có sẵn cho ngôn ngữ nói: ưu tiên người đăng làm, rồi tự động (YouTube "en-orig" / "en"). */
 function pickSubs(info: UrlInfo | null, lang: Lang): { code: string; auto: boolean } | null {
@@ -949,7 +949,7 @@ export function VideoTranslateView() {
                 <TriangleAlert />
                 <span>{tr("vtrans.ytOld", { version: yt.version })}</span>
                 {/* yt-dlp do app tải → tự cập nhật (yt-dlp -U); bản cài trên máy → lệnh winget như cũ. */}
-                {/[\\/]DevStation[\\/]vosk[\\/]yt-dlp[\\/]/i.test(yt.path) ? (
+                {/[\\/]DevKit[\\/]vosk[\\/]yt-dlp[\\/]/i.test(yt.path) ? (
                   <>
                     <button disabled={ytUpd} onClick={() => void updateYt()}>{ytUpd ? <Spinner /> : <RefreshCw />}{tr("vtrans.ytUpdate")}</button>
                     {ytUpdMsg && <span className="small">{ytUpdMsg}</span>}

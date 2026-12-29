@@ -28,11 +28,11 @@ export const scenes = [
     name: "ssh",
     query: "?app=ssh",
     storage: {
-      "devstation.ssh.folders": folders,
-      "devstation.ssh.hosts": hosts,
-      "devstation.ssh.tunnels": tunnels,
-      "devstation.ssh.tunnelFolders": [],
-      "devstation.ssh.snippets": [
+      "devkit.ssh.folders": folders,
+      "devkit.ssh.hosts": hosts,
+      "devkit.ssh.tunnels": tunnels,
+      "devkit.ssh.tunnelFolders": [],
+      "devkit.ssh.snippets": [
         { id: "sn1", label: "", cmd: "docker ps" },
         { id: "sn2", label: "", cmd: "tail -f logs/api.log" },
         { id: "sn3", label: "", cmd: "systemctl status nginx" },
@@ -45,7 +45,7 @@ export const scenes = [
       window.isTauri = true; // api.ts kiểm isTauri() trước khi gọi lệnh
       // "Gần đây" cần mốc giờ tương đối với lúc chụp → ghi ở đây (chạy trong trang trước khi app nạp).
       const now = Date.now();
-      localStorage.setItem("devstation.ssh.recent", JSON.stringify([
+      localStorage.setItem("devkit.ssh.recent", JSON.stringify([
         { hostId: "h1", user: "deploy", host: "10.0.1.11", port: 22, keyPath: "", ts: now - 2 * 60e3 },
         { hostId: "h8", user: "ubuntu", host: "10.0.9.31", port: 22, keyPath: "", ts: now - 3 * 3600e3 },
         { hostId: "adhoc:root@203.0.113.7:22", user: "root", host: "203.0.113.7", port: 22, keyPath: "", ts: now - 26 * 3600e3 },

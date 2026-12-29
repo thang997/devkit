@@ -20,8 +20,8 @@ export interface CmdEntry {
   n?: number;
 }
 
-const KEY_H = "devstation.ssh.cmdHistory";
-const KEY_N = "devstation.ssh.cmdNotes";
+const KEY_H = "devkit.ssh.cmdHistory";
+const KEY_N = "devkit.ssh.cmdNotes";
 const MAX_PER_HOST = 3000;
 
 type Hist = Record<string, CmdEntry[]>;

@@ -14,7 +14,7 @@ import { getThemePref } from "../store/theme";
  *   cửa sổ còn tồn tại trước khi dùng (sổ có thể còn mục cũ nếu app bị tắt ngang).
  */
 
-const REG_KEY = "devstation.windowApps"; // { [label]: AppId }
+const REG_KEY = "devkit.windowApps"; // { [label]: AppId }
 
 /** App mà cửa sổ này được mở cho (?app=<id>), null = cửa sổ màn hình chính. */
 export const windowAppParam = (() => {

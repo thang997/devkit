@@ -4,7 +4,7 @@ import { Modal } from "./Modal";
 import { useT, type TKey } from "../store/lang";
 
 /**
- * Bảng phím tắt CHUNG của DevStation (F1 ở mọi app trừ Editor — Editor có bảng riêng —, Ctrl+Space "Phím tắt").
+ * Bảng phím tắt CHUNG của DevKit (F1 ở mọi app trừ Editor — Editor có bảng riêng —, Ctrl+Space "Phím tắt").
  * Liệt kê phím toàn cục (Shell) + quy ước danh sách/cây dùng chung (listNav/rowKey) + phím riêng hay dùng của từng app.
  * Thêm phím tắt mới ở đâu thì ghi vào đây (khoá locale `keys.*`).
  */

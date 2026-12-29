@@ -10,7 +10,7 @@ export const scenes = [
   {
     name: "redis",
     query: "?app=redis",
-    storage: { "devstation.redis.connections": conns },
+    storage: { "devkit.redis.connections": conns },
     handlers: () => {
       window.isTauri = true;
       const keys = [

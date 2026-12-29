@@ -15,15 +15,15 @@ const { callTool } = await import("./tools");
 const hdr = (name: string, value: string) => ({ name, value, on: true });
 function seed() {
   localStorage.clear();
-  localStorage.setItem("devstation.http.vars", JSON.stringify({ host: "global.test", tok: "g", only: "global" }));
-  localStorage.setItem("devstation.http.envs", JSON.stringify({
+  localStorage.setItem("devkit.http.vars", JSON.stringify({ host: "global.test", tok: "g", only: "global" }));
+  localStorage.setItem("devkit.http.envs", JSON.stringify({
     active: "e1",
     list: [
       { id: "e1", name: "Staging", kind: "staging", vars: { host: "env.test", tok: "e" } },
       { id: "e2", name: "Live", kind: "prod", vars: { host: "live.test" } },
     ],
   }));
-  localStorage.setItem("devstation.http.collections", JSON.stringify([
+  localStorage.setItem("devkit.http.collections", JSON.stringify([
     {
       kind: "folder", id: "f1", name: "Api", open: true, vars: { tok: "folder" },
       children: [

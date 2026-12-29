@@ -36,7 +36,7 @@ export const newConn = (): Conn => ({
   savePw: true,
 });
 
-const KEY = "devstation.redis.connections";
+const KEY = "devkit.redis.connections";
 const load = (): Conn[] => {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? "[]");

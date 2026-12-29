@@ -15,8 +15,8 @@ import { t, useT } from "../../store/lang";
 type Provider = "google" | "deepl";
 interface Cfg { provider: Provider; from: string; to: string }
 
-const CFG_KEY = "devstation.webtr.cfg";
-const HIST_KEY = "devstation.webtr.history";
+const CFG_KEY = "devkit.webtr.cfg";
+const HIST_KEY = "devkit.webtr.history";
 const LANGS: { id: string; label: string }[] = [
   { id: "auto", label: "Auto" },
   { id: "vi", label: "Tiếng Việt (vi)" },

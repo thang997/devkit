@@ -46,7 +46,7 @@ function folderStore(key: string) {
 }
 
 /* Thư mục host SSH. */
-const hostFolders = folderStore("devstation.ssh.folders");
+const hostFolders = folderStore("devkit.ssh.folders");
 export const useFolders = hostFolders.use;
 export const addFolder = hostFolders.add;
 export const renameFolder = hostFolders.rename;
@@ -54,4 +54,4 @@ export const removeFolder = hostFolders.remove;
 export const toggleFolder = hostFolders.toggle;
 
 /* Thư mục tunnel (danh sách riêng, không lẫn với thư mục host). */
-export const tunnelFolders = folderStore("devstation.ssh.tunnelFolders");
+export const tunnelFolders = folderStore("devkit.ssh.tunnelFolders");

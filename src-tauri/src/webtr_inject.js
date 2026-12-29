@@ -1,4 +1,4 @@
-// DevStation Web Translate — chèn vào trang ngoài (initialization_script). Dịch chữ trên trang theo thời gian thực:
+// DevKit Web Translate — chèn vào trang ngoài (initialization_script). Dịch chữ trên trang theo thời gian thực:
 // gom text node + vài thuộc tính (placeholder/title/alt/aria-label/nút), ưu tiên phần đang thấy (IntersectionObserver),
 // dịch theo lô qua `plugin:webtr|translate` (lệnh duy nhất trang ngoài được gọi), theo dõi DOM đổi (MutationObserver).
 // Bắt đầu NGAY khi tài liệu được tạo (dịch dần trong lúc trang đang tải), che trang (veil) tới khi phần đầu dịch xong
@@ -354,7 +354,7 @@
 
   function send(batch, texts) {
     var ipc = window.__TAURI_INTERNALS__;
-    if (!ipc || !ipc.invoke) { lastErr = T("noBridge", "Không kết nối được DevStation"); unveil(); status(); return; }
+    if (!ipc || !ipc.invoke) { lastErr = T("noBridge", "Không kết nối được Dev Kit"); unveil(); status(); return; }
     inflight++;
     sentAny = true;
     ipc.invoke("plugin:webtr|translate", { texts: texts, html: true }).then(function (res) {
@@ -465,7 +465,7 @@
 
   function buildBar() {
     if (host || !document.documentElement) return;
-    host = document.createElement("devstation-translate");
+    host = document.createElement("devkit-translate");
     host.setAttribute("translate", "no");
     host.style.cssText = "all:initial;position:fixed;z-index:2147483647;right:16px;bottom:16px;";
     var root = host.attachShadow({ mode: "closed" });
@@ -497,7 +497,7 @@
       ".min{padding:4px}" +
       "</style>" +
       '<div class="b">' +
-      '<span class="ic" title="DevStation Translate">' + ICON_LANG + "</span>" +
+      '<span class="ic" title="Dev Kit Translate">' + ICON_LANG + "</span>" +
       '<span class="st"><span class="dot"></span><span class="tx"></span></span>' +
       '<span class="seg"><button class="o"></button><button class="t"></button></span>' +
       '<span class="sep"></span>' +

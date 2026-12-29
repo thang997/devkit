@@ -2,9 +2,9 @@
 //!
 //! Trước đây tunnel đi theo cửa sổ SSH (đóng cửa sổ là tắt) và việc tự nối lại nằm ở JS của cửa sổ đó → muốn
 //! tunnel chạy phải mở app SSH. Giờ Rust giữ trọn vòng đời: mở `ssh -N`, đọc stderr, phân loại lỗi, tự nối lại
-//! (3s, 6s, 12s… tối đa 60s), mở các tunnel ⚡ autostart ngay khi DevStation khởi động. Cửa sổ SSH chỉ là nơi
+//! (3s, 6s, 12s… tối đa 60s), mở các tunnel ⚡ autostart ngay khi DevKit khởi động. Cửa sổ SSH chỉ là nơi
 //! xem/điều khiển: `tunnel_bg_list` lấy trạng thái hiện tại, event `ssh-tunnel-state` cập nhật.
-//! Sống tới khi tắt hẳn DevStation (đóng cửa sổ cuối cùng) — `kill_all` + Job Object (procjob.rs) dọn tiến trình.
+//! Sống tới khi tắt hẳn DevKit (đóng cửa sổ cuối cùng) — `kill_all` + Job Object (procjob.rs) dọn tiến trình.
 //!
 //! Tunnel phụ của DB/Redis KHÔNG ở đây (vẫn `ssh_tunnel_open`, đi theo cửa sổ DB/Redis).
 
@@ -327,8 +327,8 @@ pub fn kill_all(sup: &TunSup) {
 fn data_file(name: &str) -> std::path::PathBuf {
     std::env::var_os("LOCALAPPDATA")
         .map(std::path::PathBuf::from)
-        .map(|p| p.join("DevStation"))
-        .unwrap_or_else(|| std::env::temp_dir().join("devstation"))
+        .map(|p| p.join("DevKit"))
+        .unwrap_or_else(|| std::env::temp_dir().join("devkit"))
         .join(name)
 }
 
@@ -336,7 +336,7 @@ fn autostart_file() -> std::path::PathBuf {
     data_file("tunnels-autostart.json")
 }
 
-/// Lúc DevStation khởi động: mở các tunnel ⚡ đã lưu (file do app SSH ghi qua `tunnel_bg_autostart_save`).
+/// Lúc DevKit khởi động: mở các tunnel ⚡ đã lưu (file do app SSH ghi qua `tunnel_bg_autostart_save`).
 /// Bản dev (`app:dev`) bỏ qua — chạy song song bản cài sẽ tranh cổng; đặt `DS_TUNNEL_AUTOSTART=1` để thử.
 pub fn init(app: &AppHandle) {
     // Danh sách tunnel cho menu khay (mọi bản, kể cả dev).

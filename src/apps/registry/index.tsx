@@ -114,7 +114,7 @@ const newJobId = () => `j${Date.now().toString(36)}${Math.random().toString(36).
 const addJob = (job: string, label: string, dest: string, phase = "manifest") =>
   setJobs((js) => [{ job, label, dest, phase, done: 0, total: 0, layersDone: 0, layersTotal: 0, startedAt: Date.now() }, ...js]);
 
-/** Thư mục tạm của app (`%TEMP%/devstation-registry/out`): tải xong mới hỏi nơi lưu. */
+/** Thư mục tạm của app (`%TEMP%/devkit-registry/out`): tải xong mới hỏi nơi lưu. */
 let tempDirP: Promise<string> | null = null;
 const tempDir = () => (tempDirP ??= call<string>("registry_temp_dir", {}).catch((e) => { tempDirP = null; throw e; }));
 const joinPath = (dir: string, ...parts: string[]) => {

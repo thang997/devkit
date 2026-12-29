@@ -17,7 +17,7 @@ export const editorApi = {
   read: (path: string) => invoke<ReadFile>("editor_read", { path }),
   /** Ghi file: `text` đã đúng kiểu xuống dòng; Rust mã hoá theo `encoding` (+ BOM). */
   write: (path: string, text: string, encoding: string, bom: boolean) => invoke<void>("editor_write", { path, text, encoding, bom }),
-  /** Bản nháp của tab chưa lưu (giữ qua lần tắt/mở app) — `%LOCALAPPDATA%/DevStation/editor-session/<id>.txt`. */
+  /** Bản nháp của tab chưa lưu (giữ qua lần tắt/mở app) — `%LOCALAPPDATA%/DevKit/editor-session/<id>.txt`. */
   draftPut: (id: string, text: string) => invoke<void>("editor_draft_put", { id, text }),
   draftGet: (id: string) => invoke<string | null>("editor_draft_get", { id }),
   draftDel: (id: string) => invoke<void>("editor_draft_del", { id }),

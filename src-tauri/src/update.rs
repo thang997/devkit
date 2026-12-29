@@ -177,7 +177,7 @@ pub fn defer_if_installing() {
     // Trình cài của tauri-plugin-updater tên `<app>-<version>-installer.exe` (thư mục tạm). Chờ nó xuất hiện tối đa 5s
     // (vừa tắt app xong mở lại ngay), rồi chờ nó chạy xong (tối đa 5 phút); bỏ mốc trước khi mở để không lặp lại.
     let script = format!(
-        "$f={{@(Get-Process -EA 0 | ? {{ $_.Name -like 'devstation-*-installer' }}).Count -gt 0}}; \
+        "$f={{@(Get-Process -EA 0 | ? {{ $_.Name -like 'devkit-*-installer' }}).Count -gt 0}}; \
          $d=(Get-Date).AddSeconds(5); while(-not (& $f) -and (Get-Date) -lt $d){{Start-Sleep -m 150}}; \
          $d=(Get-Date).AddMinutes(5); while((& $f) -and (Get-Date) -lt $d){{Start-Sleep -m 150}}; \
          Remove-Item -LiteralPath {} -EA 0; {}",

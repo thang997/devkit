@@ -1,3 +1,4 @@
+import "./shell/legacyStorage"; // PHẢI đứng đầu: đổi khoá localStorage cũ devstation.* trước khi các store đọc
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { Shell } from "./shell/Shell";

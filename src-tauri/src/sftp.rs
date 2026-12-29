@@ -742,7 +742,7 @@ pub async fn sftp_rename(state: State<'_, SftpState>, id: String, from: String, 
 
 /// Thư mục tạm chứa file kéo-thả chờ upload.
 fn stage_dir() -> std::path::PathBuf {
-    std::env::temp_dir().join("devstation-sftp-up")
+    std::env::temp_dir().join("devkit-sftp-up")
 }
 
 /// Đường dẫn file tạm cho (token, tên file): token chỉ giữ chữ/số, tên bỏ ký tự lạ + phần thư mục → luôn nằm trong `stage_dir`.

@@ -23,7 +23,7 @@ import { applyRedaction, RedactBar, RedactLayer, type ImageMethod, type RedactMa
 import { openPdfPath } from "./store";
 
 type Side = "thumbs" | "outline" | "sigs";
-const SIDE_KEY = "devstation.pdf.side";
+const SIDE_KEY = "devkit.pdf.side";
 const ZOOMS = ["auto", "page-fit", "page-width", "0.5", "0.75", "1", "1.25", "1.5", "2", "3", "4"];
 const zoomLabel = (v: string) =>
   v === "auto" ? t("pdf.zoomAuto") : v === "page-fit" ? t("pdf.zoomFit") : v === "page-width" ? t("pdf.zoomWidth") : `${Math.round(Number(v) * 100)}%`;

@@ -254,7 +254,7 @@ pub async fn stt_whisper_cloud(
 /// Một lần gọi `/audio/transcriptions` (multipart dựng tay — reqwest không bật feature multipart).
 /// 429 / 503 → chờ Retry-After (≤ 60s) thử lại 5 lần → `__AI_QUOTA__`.
 async fn transcribe_api(base: &str, key: &str, model: &str, lang: &str, audio: Vec<u8>, cancel: &AtomicBool) -> Result<Vec<Seg>, String> {
-    let b = "----devstation-whisper-7Qx9";
+    let b = "----devkit-whisper-7Qx9";
     let mut body: Vec<u8> = Vec::new();
     for (k, v) in [("model", model), ("language", lang), ("response_format", "verbose_json"), ("temperature", "0")] {
         body.extend(format!("--{b}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").as_bytes());

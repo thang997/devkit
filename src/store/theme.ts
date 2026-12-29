@@ -6,8 +6,8 @@ export type Theme = "dark" | "light";
 /** Lựa chọn của người dùng: sáng / tối / theo Windows. */
 export type ThemePref = Theme | "system";
 
-const KEY = "devstation.theme";
-const ACCENT_KEY = "devstation.accent";
+const KEY = "devkit.theme";
+const ACCENT_KEY = "devkit.accent";
 
 const mq = () => globalThis.matchMedia?.("(prefers-color-scheme: light)");
 
@@ -42,7 +42,7 @@ export const ACCENTS = {
 export type Accent = keyof typeof ACCENTS | "custom";
 type Palette = { primary: string; dark: string; light: string };
 
-const CUSTOM_KEY = "devstation.accentCustom";
+const CUSTOM_KEY = "devkit.accentCustom";
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 
 /* ── Màu tuỳ chỉnh: từ MỘT màu người dùng chọn suy ra 3 biến thể đủ tương phản (WCAG ≥4.5:1) ── */

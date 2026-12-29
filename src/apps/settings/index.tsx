@@ -59,8 +59,8 @@ function UsedBy({ apps }: { apps: AppId[] | "all" }) {
 
 function SettingsView() {
   const tr = useT();
-  const [sec, setSec] = useState<Section>(() => (localStorage.getItem("devstation.settings.section") as Section) || "translate");
-  const pick = (s: Section) => { setSec(s); localStorage.setItem("devstation.settings.section", s); };
+  const [sec, setSec] = useState<Section>(() => (localStorage.getItem("devkit.settings.section") as Section) || "translate");
+  const pick = (s: Section) => { setSec(s); localStorage.setItem("devkit.settings.section", s); };
   const cur = SECTIONS.find((s) => s.id === sec)!;
   return (
     <div className="set-app">
@@ -118,8 +118,8 @@ function McpSection() {
     }
   };
   if (!st) return err ? <div className="error-box">{err}</div> : null;
-  const cmd = `claude mcp add --transport http --scope user devstation ${st.url} --header "Authorization: Bearer ${st.token}"`;
-  const json = JSON.stringify({ mcpServers: { devstation: { type: "http", url: st.url, headers: { Authorization: `Bearer ${st.token}` } } } }, null, 2);
+  const cmd = `claude mcp add --transport http --scope user devkit ${st.url} --header "Authorization: Bearer ${st.token}"`;
+  const json = JSON.stringify({ mcpServers: { devkit: { type: "http", url: st.url, headers: { Authorization: `Bearer ${st.token}` } } } }, null, 2);
   // Che bằng đúng số ký tự của token (font mono) → ẩn/hiện không đổi bề rộng ô token và khối lệnh bên dưới
   const masked = show ? st.token : "•".repeat(st.token.length);
   return (

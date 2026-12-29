@@ -19,7 +19,7 @@ import { LoadView } from "./LoadView";
 import { anyWriteish, collectRunItems, failed, parseData, runFolder, runOne, summarize, toHtml, toJUnit, badgeOfReq, type RunItem, type RunResult, type RunSummary } from "./runner";
 
 type Prefs = { order: string[]; off: string[]; iterations: number; delayMs: number; stopOnFail: boolean };
-const prefKey = (id: string) => `devstation.http.runner.${id}`;
+const prefKey = (id: string) => `devkit.http.runner.${id}`;
 function loadPrefs(id: string): Prefs {
   try {
     const v = JSON.parse(localStorage.getItem(prefKey(id)) || "{}");
@@ -28,7 +28,7 @@ function loadPrefs(id: string): Prefs {
     return { order: [], off: [], iterations: 1, delayMs: 0, stopOnFail: false };
   }
 }
-const timeoutNow = () => { const v = Number(localStorage.getItem("devstation.http.timeoutSecs")); return Number.isFinite(v) && v >= 0 ? v : 30; };
+const timeoutNow = () => { const v = Number(localStorage.getItem("devkit.http.timeoutSecs")); return Number.isFinite(v) && v >= 0 ? v : 30; };
 
 export function openRunnerTab(folderId: string, name: string) {
   const wb = useWorkbench.getState();
@@ -66,8 +66,8 @@ export function RunnerView({ folderId, envSlot }: { folderId: string; envSlot: R
   const [onlyFailed, setOnlyFailed] = useState(false);
   const [openRows, setOpenRows] = useState<Set<number>>(new Set());
   const [exportMenu, setExportMenu] = useState<{ x: number; y: number } | null>(null);
-  const [mode, setMode] = useState<"test" | "load">(() => (localStorage.getItem("devstation.http.runnerMode") === "load" ? "load" : "test"));
-  useEffect(() => { try { localStorage.setItem("devstation.http.runnerMode", mode); } catch { /* */ } }, [mode]);
+  const [mode, setMode] = useState<"test" | "load">(() => (localStorage.getItem("devkit.http.runnerMode") === "load" ? "load" : "test"));
+  useEffect(() => { try { localStorage.setItem("devkit.http.runnerMode", mode); } catch { /* */ } }, [mode]);
   const [loadBusy, setLoadBusy] = useState(false);
   const [leftW, setLeftW] = useSplitSize("http.runnerItems", 300, 200, 700);
   const stopRef = useRef(false);

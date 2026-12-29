@@ -54,7 +54,7 @@ export const newConn = (): Conn => ({
 });
 
 // Tạm lưu localStorage; khi có SQLite (giai đoạn 1) sẽ chuyển sang đó.
-const KEY = "devstation.db.connections";
+const KEY = "devkit.db.connections";
 const load = (): Conn[] => {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? "[]");

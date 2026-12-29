@@ -4,7 +4,7 @@ import en from "../locales/en.json";
 /** Ngôn ngữ giao diện. Mặc định tiếng Anh. */
 export type Lang = "en" | "vi";
 
-const KEY = "devstation.lang";
+const KEY = "devkit.lang";
 
 function read(): Lang {
   try {

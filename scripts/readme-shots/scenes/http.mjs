@@ -62,8 +62,8 @@ export const scenes = [
     name: "http",
     query: "?app=http",
     storage: {
-      "devstation.http.collections": collections,
-      "devstation.http.envs": {
+      "devkit.http.collections": collections,
+      "devkit.http.envs": {
         list: [
           { id: "env-local", name: "Local", kind: "dev", vars: { baseUrl: "http://localhost:8080" } },
           { id: "env-stg", name: "Staging", kind: "staging", vars: { baseUrl: "https://stg.api.example.com" } },
@@ -71,7 +71,7 @@ export const scenes = [
         ],
         active: "env-stg",
       },
-      "devstation.http.vars": { baseUrl: "https://api.example.com", token: "eyJhbGciOiJIUzI1NiJ9.demo.signature", orderId: "ord_7Kq2xM9p" },
+      "devkit.http.vars": { baseUrl: "https://api.example.com", token: "eyJhbGciOiJIUzI1NiJ9.demo.signature", orderId: "ord_7Kq2xM9p" },
     },
     handlers: () => {
       window.isTauri = true;

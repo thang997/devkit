@@ -1,4 +1,4 @@
-// Sinh icon DevStation: hộp đồ nghề trắng có "</>" trên nền xanh ngọc bo góc (chọn 12/2026, thay ">_" giống PowerShell).
+// Sinh icon DevKit: hộp đồ nghề trắng có "</>" trên nền xanh ngọc bo góc (chọn 12/2026, thay ">_" giống PowerShell).
 // Chạy: node scripts/make-icons.mjs
 // Ghi ra src-tauri/icons/icon.ico (16..256, PNG nhúng) và public/favicon.png (256).
 import { deflateSync } from "node:zlib";

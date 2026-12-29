@@ -12,7 +12,7 @@ export interface AppState {
  * Nhớ trạng thái ẩn/hiện sidebar của từng app giữa các lần mở.
  * Git mặc định thu gọn để tiết kiệm chỗ; app khác mở sẵn. (Test chạy trong Node không có localStorage.)
  */
-const SIDEBAR_KEY = "devstation.sidebar";
+const SIDEBAR_KEY = "devkit.sidebar";
 const readSidebar = (): Partial<Record<AppId, boolean>> => {
   try {
     return JSON.parse(globalThis.localStorage?.getItem(SIDEBAR_KEY) ?? "{}");

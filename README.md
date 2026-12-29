@@ -92,7 +92,7 @@ Base64, JSON, JWT (kiểm chữ ký bằng Web Crypto), CSR → public key và c
 
 ## Cài đặt
 
-Tải `DevStation_<version>_x64-setup.exe` ở trang [Releases](https://github.com/thang997/devkit/releases/latest) rồi chạy. App tự kiểm tra và tải bản mới ngầm; tắt app là bản mới được cài.
+Tải `DevKit_<version>_x64-setup.exe` ở trang [Releases](https://github.com/thang997/devkit/releases/latest) rồi chạy. App tự kiểm tra và tải bản mới ngầm; tắt app là bản mới được cài.
 
 Yêu cầu: Windows 10/11 (WebView2 có sẵn). `git` và OpenSSH client trong PATH nếu dùng app Git / SSH.
 

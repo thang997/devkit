@@ -30,12 +30,12 @@ pub struct PdfState {
 
 /// Lọc các tham số dòng lệnh là file .pdf có thật (tương đối thì tính theo `cwd`).
 /// Tên file tạm chỉ dùng để mở hộp thoại "How do you want to open .pdf files?" khi đặt app mặc định. OpenWith.exe
-/// LUÔN mở file bằng app vừa chọn → DevStation nhận file này qua dòng lệnh → phải bỏ qua (không mở tab nào).
-pub const CHOOSER_FILE: &str = "DevStation-default-app.pdf";
+/// LUÔN mở file bằng app vừa chọn → DevKit nhận file này qua dòng lệnh → phải bỏ qua (không mở tab nào).
+pub const CHOOSER_FILE: &str = "DevKit-default-app.pdf";
 #[cfg_attr(not(windows), allow(dead_code))]
 const MINI_PDF: &[u8] = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
 /// Phần tên (không đuôi) của file tạm chọn app — app PDF dùng `.pdf`, Editor dùng `.txt`/`.json`… cùng tên này.
-pub const CHOOSER_STEM: &str = "DevStation-default-app";
+pub const CHOOSER_STEM: &str = "DevKit-default-app";
 pub(crate) fn is_chooser_file(a: &str) -> bool {
     std::path::Path::new(a).file_stem().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(CHOOSER_STEM))
 }
@@ -62,12 +62,12 @@ pub fn init(app: &tauri::AppHandle) {
     if !files.is_empty() {
         app.state::<PdfState>().pending.lock().unwrap().extend(files);
     }
-    // File khác (.txt, .json, .xml… — người dùng chọn DevStation để mở) → app Editor.
+    // File khác (.txt, .json, .xml… — người dùng chọn DevKit để mở) → app Editor.
     let others = crate::editor::file_args(std::env::args().skip(1), cwd.as_deref());
     if !others.is_empty() {
         crate::editor::queue(app, others);
     }
-    // Bản cài: giữ DevStation trong danh sách app mở được PDF (Open with / Settings → Default apps). Bản dev KHÔNG làm
+    // Bản cài: giữ DevKit trong danh sách app mở được PDF (Open with / Settings → Default apps). Bản dev KHÔNG làm
     // (sẽ trỏ đăng ký tới exe debug). Chạy nền — đọc/ghi registry không chặn lúc mở app.
     #[cfg(all(windows, not(debug_assertions)))]
     std::thread::spawn(|| {
@@ -286,22 +286,22 @@ fn cert_out(der: &[u8], trusted: &[Vec<u8>]) -> Option<CertOut> {
 pub(crate) fn data_dir() -> std::path::PathBuf {
     #[cfg(windows)]
     if let Some(p) = std::env::var_os("LOCALAPPDATA") {
-        return std::path::PathBuf::from(p).join("DevStation");
+        return std::path::PathBuf::from(p).join("DevKit");
     }
     #[cfg(target_os = "macos")]
     if let Some(h) = std::env::var_os("HOME") {
-        return std::path::PathBuf::from(h).join("Library/Application Support/DevStation");
+        return std::path::PathBuf::from(h).join("Library/Application Support/DevKit");
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         if let Some(x) = std::env::var_os("XDG_DATA_HOME") {
-            return std::path::PathBuf::from(x).join("devstation");
+            return std::path::PathBuf::from(x).join("devkit");
         }
         if let Some(h) = std::env::var_os("HOME") {
-            return std::path::PathBuf::from(h).join(".local/share/devstation");
+            return std::path::PathBuf::from(h).join(".local/share/devkit");
         }
     }
-    std::env::temp_dir().join("devstation")
+    std::env::temp_dir().join("devkit")
 }
 
 fn trust_file() -> std::path::PathBuf {
@@ -1201,11 +1201,11 @@ pub(crate) mod winreg {
     use super::wide;
     use windows_sys::Win32::System::Registry::*;
 
-    pub const PROGID: &str = "DevStation.PDF";
-    /// Giá trị trong HKCU\Software\DevStation: "1" = người dùng đã bấm "Gỡ đăng ký" → không tự đăng ký lại.
+    pub const PROGID: &str = "DevKit.PDF";
+    /// Giá trị trong HKCU\Software\DevKit: "1" = người dùng đã bấm "Gỡ đăng ký" → không tự đăng ký lại.
     pub const OPT_OUT: &str = "PdfUnregistered";
 
-    /// Ghi đăng ký "mở được PDF" (ProgId, Applications\<exe>, Capabilities + RegisteredApplications) — để DevStation có
+    /// Ghi đăng ký "mở được PDF" (ProgId, Applications\<exe>, Capabilities + RegisteredApplications) — để DevKit có
     /// trong hộp thoại Open with và Settings → Default apps. KHÔNG đổi app mặc định (UserChoice do người dùng chọn).
     pub fn write_registration(exe: &str) -> Result<(), String> {
         let open = format!("\"{exe}\" \"%1\"");
@@ -1215,14 +1215,14 @@ pub(crate) mod winreg {
         set(&format!("Software\\Classes\\{PROGID}\\Application"), Some("ApplicationName"), "Dev Kit")?;
         set(&format!("Software\\Classes\\{PROGID}\\shell\\open\\command"), None, &open)?;
         set("Software\\Classes\\.pdf\\OpenWithProgids", Some(PROGID), "")?;
-        let exe_name = std::path::Path::new(exe).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "devstation.exe".into());
+        let exe_name = std::path::Path::new(exe).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "devkit.exe".into());
         set(&format!("Software\\Classes\\Applications\\{exe_name}"), Some("FriendlyAppName"), "Dev Kit")?;
         set(&format!("Software\\Classes\\Applications\\{exe_name}\\SupportedTypes"), Some(".pdf"), "")?;
         set(&format!("Software\\Classes\\Applications\\{exe_name}\\shell\\open\\command"), None, &open)?;
-        set("Software\\DevStation\\Capabilities", Some("ApplicationName"), "Dev Kit")?;
-        set("Software\\DevStation\\Capabilities", Some("ApplicationDescription"), "Dev Kit — PDF viewer, text editor")?;
-        set("Software\\DevStation\\Capabilities\\FileAssociations", Some(".pdf"), PROGID)?;
-        set("Software\\RegisteredApplications", Some("DevStation"), "Software\\DevStation\\Capabilities")?;
+        set("Software\\DevKit\\Capabilities", Some("ApplicationName"), "Dev Kit")?;
+        set("Software\\DevKit\\Capabilities", Some("ApplicationDescription"), "Dev Kit — PDF viewer, text editor")?;
+        set("Software\\DevKit\\Capabilities\\FileAssociations", Some(".pdf"), PROGID)?;
+        set("Software\\RegisteredApplications", Some("DevKit"), "Software\\DevKit\\Capabilities")?;
         notify();
         Ok(())
     }
@@ -1231,13 +1231,13 @@ pub(crate) mod winreg {
     /// Bỏ qua nếu người dùng đã gỡ đăng ký. Đủ rồi thì không ghi gì (không gửi SHChangeNotify mỗi lần mở app).
     #[cfg_attr(debug_assertions, allow(dead_code))] // chỉ gọi ở bản cài
     pub fn ensure_registered(exe: &str) {
-        if get("Software\\DevStation", Some(OPT_OUT)).as_deref() == Some("1") {
+        if get("Software\\DevKit", Some(OPT_OUT)).as_deref() == Some("1") {
             return;
         }
         let want = format!("\"{exe}\" \"%1\"");
         let ok = get(&format!("Software\\Classes\\{PROGID}\\shell\\open\\command"), None).is_some_and(|c| c.eq_ignore_ascii_case(&want))
-            && get("Software\\RegisteredApplications", Some("DevStation")).is_some()
-            && get("Software\\DevStation\\Capabilities\\FileAssociations", Some(".pdf")).is_some();
+            && get("Software\\RegisteredApplications", Some("DevKit")).is_some()
+            && get("Software\\DevKit\\Capabilities\\FileAssociations", Some(".pdf")).is_some();
         if !ok {
             let _ = write_registration(exe);
         }
@@ -1390,8 +1390,8 @@ pub(crate) async fn open_with_dialog(target: String) -> Result<(), String> {
 /// "Đặt làm app PDF mặc định": ghi đăng ký (HKCU) rồi mở hộp thoại "How do you want to open .pdf files?" của Windows
 /// bằng **`OpenWith.exe`** (tiến trình của Windows) và chờ nó đóng → trả trạng thái sau đó.
 /// KHÔNG dùng `SHOpenWithDialog` trong tiến trình app nữa: driver **UCPD** (Windows 10 22H2+/11) chỉ cho tiến trình
-/// của Microsoft (OpenWith.exe, Settings…) ghi app mặc định cho `.pdf` → chọn DevStation + "Always" trong hộp thoại
-/// chạy trong devstation.exe bị chặn âm thầm (Windows không lưu). Windows 8+ cũng không cho app tự ghi (UserChoice
+/// của Microsoft (OpenWith.exe, Settings…) ghi app mặc định cho `.pdf` → chọn DevKit + "Always" trong hộp thoại
+/// chạy trong devkit.exe bị chặn âm thầm (Windows không lưu). Windows 8+ cũng không cho app tự ghi (UserChoice
 /// có hash) — người dùng phải chọn; UI mở Settings → Default apps nếu đóng hộp thoại mà vẫn chưa là mặc định.
 #[tauri::command]
 pub async fn pdf_register_default(file: Option<String>) -> Result<DefaultStatus, String> {
@@ -1400,10 +1400,10 @@ pub async fn pdf_register_default(file: Option<String>) -> Result<DefaultStatus,
         use winreg::*;
         let exe = exe_path()?;
         write_registration(&exe)?;
-        del_value("Software\\DevStation", OPT_OUT); // chủ động đăng ký lại → bỏ dấu "đã gỡ"
+        del_value("Software\\DevKit", OPT_OUT); // chủ động đăng ký lại → bỏ dấu "đã gỡ"
 
         // Hộp thoại cần một file .pdf. LUÔN dùng file tạm riêng (`CHOOSER_FILE`): chọn xong Windows mở file bằng app
-        // vừa chọn → DevStation nhận ra tên này và bỏ qua (trước đây mở ra một tab file tạm). `file` giữ cho tương thích.
+        // vừa chọn → DevKit nhận ra tên này và bỏ qua (trước đây mở ra một tab file tạm). `file` giữ cho tương thích.
         let _ = file;
         let p = std::env::temp_dir().join(CHOOSER_FILE);
         if !p.is_file() {
@@ -1420,14 +1420,14 @@ pub async fn pdf_register_default(file: Option<String>) -> Result<DefaultStatus,
     }
 }
 
-/// Mở trang Default apps của Windows (Windows 11 nhảy thẳng tới mục DevStation).
+/// Mở trang Default apps của Windows (Windows 11 nhảy thẳng tới mục DevKit).
 #[tauri::command]
 pub fn pdf_open_settings() -> Result<(), String> {
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::Shell::ShellExecuteW;
         let op = wide("open");
-        let u = wide("ms-settings:defaultapps?registeredAppUser=DevStation");
+        let u = wide("ms-settings:defaultapps?registeredAppUser=DevKit");
         let r = unsafe { ShellExecuteW(std::ptr::null_mut(), op.as_ptr(), u.as_ptr(), std::ptr::null(), std::ptr::null(), 1) };
         if (r as isize) <= 32 {
             return Err("Không mở được Settings".into());
@@ -1445,19 +1445,19 @@ pub fn pdf_unregister_default() -> Result<(), String> {
     {
         use winreg::*;
         let exe = exe_path()?;
-        let exe_name = std::path::Path::new(&exe).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "devstation.exe".into());
+        let exe_name = std::path::Path::new(&exe).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "devkit.exe".into());
         del_tree(&format!("Software\\Classes\\{PROGID}"));
         del_value("Software\\Classes\\.pdf\\OpenWithProgids", PROGID);
         // Applications\<exe> + Capabilities dùng chung với Editor → chỉ bỏ mục .pdf; hết mục mới xoá hẳn.
         del_value(&format!("Software\\Classes\\Applications\\{exe_name}\\SupportedTypes"), ".pdf");
-        del_value("Software\\DevStation\\Capabilities\\FileAssociations", ".pdf");
-        if !has_values("Software\\DevStation\\Capabilities\\FileAssociations") {
+        del_value("Software\\DevKit\\Capabilities\\FileAssociations", ".pdf");
+        if !has_values("Software\\DevKit\\Capabilities\\FileAssociations") {
             del_tree(&format!("Software\\Classes\\Applications\\{exe_name}"));
-            del_tree("Software\\DevStation\\Capabilities");
-            del_value("Software\\RegisteredApplications", "DevStation");
+            del_tree("Software\\DevKit\\Capabilities");
+            del_value("Software\\RegisteredApplications", "DevKit");
         }
         // Nhớ là người dùng đã gỡ → lúc khởi động không tự đăng ký lại (`ensure_registered`).
-        let _ = set("Software\\DevStation", Some(OPT_OUT), "1");
+        let _ = set("Software\\DevKit", Some(OPT_OUT), "1");
         notify();
         Ok(())
     }
@@ -1512,7 +1512,7 @@ mod tests {
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-            "<< /Length 44 >>\nstream\nBT /F1 24 Tf 72 760 Td (Hello DevStation) Tj ET\nendstream",
+            "<< /Length 44 >>\nstream\nBT /F1 24 Tf 72 760 Td (Hello DevKit) Tj ET\nendstream",
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
         ];
         let mut out = b"%PDF-1.7\n%\xE2\xE3\xCF\xD3\n".to_vec();
@@ -1584,7 +1584,7 @@ mod tests {
 
             // 4) Sửa một byte trong vùng được ký → không hợp lệ.
             let mut bad = signed.clone();
-            let pos = bad.windows(16).position(|w| w == b"Hello DevStation").unwrap();
+            let pos = bad.windows(16).position(|w| w == b"Hello DevKit").unwrap();
             bad[pos] = b'J';
             assert_eq!(verify_bytes(&bad, &[root.clone()]).signatures[0].status, "invalid");
 

@@ -89,7 +89,7 @@ fn emit_cmd(app: &AppHandle, id: &str, cmd: &str, ts: i64, code: Option<i32>, ex
     let _ = app.emit("ssh-cmd", serde_json::json!({ "id": id, "cmd": cmd, "ts": ts, "code": code, "exact": exact }));
 }
 
-const KEYRING_SERVICE: &str = "DevStation SSH";
+const KEYRING_SERVICE: &str = "DevKit SSH";
 
 /// Máy trạng thái tự điền/học mật khẩu SSH cho một phiên.
 /// Cửa sổ "auth" mở từ lúc kết nối tới khi đăng nhập xong (`authed`); ngoài cửa sổ này thì kệ (vd. sudo).
@@ -187,7 +187,7 @@ impl PwState {
 }
 
 fn keyring_entry(key: &str) -> Option<keyring::Entry> {
-    keyring::Entry::new(KEYRING_SERVICE, key).ok()
+    crate::legacy::secret(KEYRING_SERVICE, key).ok()
 }
 pub(crate) fn keyring_get(key: &str) -> Option<String> {
     keyring_entry(key).and_then(|e| e.get_password().ok())
@@ -254,7 +254,7 @@ fn prepare_key_unix(src: &str) -> Result<String, String> {
     }
     let text = std::fs::read_to_string(p).map_err(|e| format!("Không đọc được {src}: {e}"))?;
     let openssh = convert_ppk_to_openssh(&text)?;
-    let dir = std::env::temp_dir().join("devstation-keys");
+    let dir = std::env::temp_dir().join("devkit-keys");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let dest = dir.join(format!("{}.key", blake_like_hash(src)));
     std::fs::write(&dest, openssh).map_err(|e| e.to_string())?;
@@ -288,7 +288,7 @@ fn sanitize_key_windows(src: &str) -> Result<String, String> {
     let dir = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
-        .join("DevStation")
+        .join("DevKit")
         .join("keys");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
@@ -672,12 +672,12 @@ pub struct JumpCfg {
     pub(crate) key_path: Option<String>,
 }
 
-/// Thư mục dữ liệu riêng của app (Windows: %LOCALAPPDATA%\DevStation; khác: thư mục tạm).
+/// Thư mục dữ liệu riêng của app (Windows: %LOCALAPPDATA%\DevKit; khác: thư mục tạm).
 fn app_data_dir() -> std::path::PathBuf {
     std::env::var_os("LOCALAPPDATA")
         .map(std::path::PathBuf::from)
-        .map(|p| p.join("DevStation"))
-        .unwrap_or_else(|| std::env::temp_dir().join("devstation"))
+        .map(|p| p.join("DevKit"))
+        .unwrap_or_else(|| std::env::temp_dir().join("devkit"))
 }
 
 /// Tham số ssh/sftp để đi qua jump host.
@@ -1571,7 +1571,7 @@ fn ssh_run_once(cfg: &ConnectCfg, command: &str, timeout: std::time::Duration, m
     cmd.arg(format!("{}@{}", cfg.user, cfg.host));
     // Marker báo "đã xong" để KHÔNG phụ thuộc EOF của ConPTY (ConPTY thường không trả EOF ngay
     // khi lệnh từ xa kết thúc → sẽ treo tới hết timeout). Thấy marker là dừng ngay.
-    const MARKER: &str = "__DEVSTATION_DONE_7Qx9__";
+    const MARKER: &str = "__DEVKIT_DONE_7Qx9__";
     cmd.arg(format!("{command}; echo {MARKER}"));
 
     let mut child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;

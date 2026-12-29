@@ -20,7 +20,7 @@ export const scenes = [
   {
     name: "db",
     query: "?app=db",
-    storage: { "devstation.db.connections": conns, "split.sidebar": "236", "split.db.tables": "190", "split.db.tableInfo": "232", "split.db.sqlEditor": "130" },
+    storage: { "devkit.db.connections": conns, "split.sidebar": "236", "split.db.tables": "190", "split.db.tableInfo": "232", "split.db.sqlEditor": "130" },
     handlers: () => {
       window.isTauri = true;
       const tables = ["audit_log", "carts", "categories", "coupons", "customers", "inventory", "invoices", "order_items", "orders", "payments", "products", "refunds", "reviews", "shipments", "suppliers", "users", "warehouses"]

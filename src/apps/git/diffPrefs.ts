@@ -3,8 +3,8 @@ import { useSyncExternalStore } from "react";
 /** Tuỳ chọn xem diff dùng chung mọi tab Git: Gộp / Hai cột + bỏ qua khoảng trắng (`-w`). Nhớ trong localStorage. */
 export type DiffView = "unified" | "split";
 
-const KEY_VIEW = "devstation.git.diffView";
-const KEY_WS = "devstation.git.ignoreWs";
+const KEY_VIEW = "devkit.git.diffView";
+const KEY_WS = "devkit.git.ignoreWs";
 
 function pref<T extends string>(key: string, parse: (s: string | null) => T) {
   let v = parse(localStorage.getItem(key));

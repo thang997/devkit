@@ -1,7 +1,7 @@
 /**
  * Kho tài liệu của Editor + GIỮ PHIÊN kiểu Notepad++:
  * - Mỗi tab một `EdDoc` (siêu dữ liệu). Nội dung đang soạn nằm trong CodeMirror của tab; tab đăng ký `getText`.
- * - Danh sách tab (thứ tự, đường dẫn, ngôn ngữ, encoding…) lưu localStorage `devstation.editor.session`.
+ * - Danh sách tab (thứ tự, đường dẫn, ngôn ngữ, encoding…) lưu localStorage `devkit.editor.session`.
  * - Tab CHƯA LƯU (tab mới hoặc đã sửa) ghi bản nháp ra đĩa (`editor_draft_put`, trễ 800ms sau lần gõ cuối) →
  *   tắt app / cửa sổ không hỏi gì, mở lại là còn nguyên. Tab sạch có đường dẫn: mở lại đọc từ đĩa.
  * - Đóng tab (người dùng) mà chưa lưu → hỏi Lưu / Không lưu / Huỷ (`closeGuard`).
@@ -32,8 +32,8 @@ export interface EdDoc {
   pending?: boolean;
 }
 
-const SESSION_KEY = "devstation.editor.session";
-const RECENT_KEY = "devstation.editor.recent";
+const SESSION_KEY = "devkit.editor.session";
+const RECENT_KEY = "devkit.editor.recent";
 const docs = new Map<string, EdDoc>();
 /** Nội dung ban đầu cho tab sắp mở (EditorTab lấy một lần khi tạo CodeMirror). */
 const initial = new Map<string, string>();

@@ -66,7 +66,7 @@ fn client(insecure: bool) -> Result<reqwest::Client, String> {
     let c = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .danger_accept_invalid_certs(insecure)
-        .user_agent(concat!("DevStation/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("DevKit/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| e.to_string())?;
     *slot = Some(c.clone());

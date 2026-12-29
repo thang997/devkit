@@ -90,7 +90,7 @@ export const ssh = {
   bgStart: (cfg: TunnelCfg) => (isTauri() ? invoke<void>("tunnel_bg_start", { cfg }) : needApp()),
   bgStop: (id: string) => (isTauri() ? invoke<void>("tunnel_bg_stop", { id }) : Promise.resolve()),
   bgList: () => (isTauri() ? invoke<TunBgState[]>("tunnel_bg_list") : Promise.resolve([] as TunBgState[])),
-  /** Ghi danh sách tunnel ⚡ để Rust tự mở khi DevStation khởi động. */
+  /** Ghi danh sách tunnel ⚡ để Rust tự mở khi DevKit khởi động. */
   /** Toàn bộ danh sách tunnel → menu icon khay bật/tắt được mọi tunnel. */
   bgKnown: (cfgs: TunnelCfg[]) => (isTauri() ? invoke<void>("tunnel_bg_known", { cfgs }) : Promise.resolve()),
   bgAutostartSave: (cfgs: TunnelCfg[]) => (isTauri() ? invoke<void>("tunnel_bg_autostart_save", { cfgs }) : Promise.resolve()),

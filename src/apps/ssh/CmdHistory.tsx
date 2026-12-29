@@ -26,7 +26,7 @@ const kindOf = (cmd: string) => {
 
 type Src = "app" | "server";
 type Row = Pick<CmdEntry, "cmd" | "code" | "exact" | "n"> & { ts?: number | null };
-const GROUP_KEY = "devstation.ssh.cmdHistGroup";
+const GROUP_KEY = "devkit.ssh.cmdHistGroup";
 
 /** Lịch sử lệnh của host: lệnh đã gõ trong app (+ thời gian, số lần) hoặc `~/.bash_history` trên server; copy, ghi chú. */
 export function CmdHistoryModal({ hostKey, title, cfg, allowServer, onClose }: {

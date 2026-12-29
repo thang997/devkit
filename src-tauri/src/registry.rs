@@ -59,7 +59,7 @@ fn client(insecure: bool) -> &'static reqwest::Client {
         reqwest::Client::builder()
             .danger_accept_invalid_certs(insecure)
             .connect_timeout(Duration::from_secs(15))
-            .user_agent("DevStation")
+            .user_agent("DevKit")
             .build()
             .expect("reqwest client")
     })
@@ -621,7 +621,7 @@ async fn pull(
         return Err("Manifest có layer thiếu digest".into());
     }
 
-    let dir = std::env::temp_dir().join("devstation-registry");
+    let dir = std::env::temp_dir().join("devkit-registry");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     // Blob duy nhất cần tải (config + layer, bỏ trùng).
     let mut blobs: Vec<(String, u64)> = vec![(config.clone(), config_size)];
@@ -744,11 +744,11 @@ async fn pull(
     Ok(size)
 }
 
-/// Thư mục tạm chứa file tải xong chờ người dùng chọn nơi lưu: `%TEMP%/devstation-registry/out`.
+/// Thư mục tạm chứa file tải xong chờ người dùng chọn nơi lưu: `%TEMP%/devkit-registry/out`.
 /// Dọn luôn thư mục con cũ hơn 1 ngày (lượt tải bỏ dở từ phiên trước).
 #[tauri::command]
 pub fn registry_temp_dir() -> Result<String, String> {
-    let out = std::env::temp_dir().join("devstation-registry").join("out");
+    let out = std::env::temp_dir().join("devkit-registry").join("out");
     std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
     if let Ok(rd) = std::fs::read_dir(&out) {
         for e in rd.flatten() {
@@ -911,7 +911,7 @@ pub async fn registry_zip(
 /* ───────────────────────── Mật khẩu (keyring) ───────────────────────── */
 
 fn pw_entry(id: &str) -> Option<keyring::Entry> {
-    keyring::Entry::new("DevStation Registry", id).ok()
+    crate::legacy::secret("DevKit Registry", id).ok()
 }
 #[tauri::command]
 pub fn registry_save_password(id: String, password: String) -> Result<(), String> {

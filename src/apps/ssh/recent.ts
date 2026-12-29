@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-/** Một lần kết nối gần đây (localStorage `devstation.ssh.recent`, mới nhất trước).
+/** Một lần kết nối gần đây (localStorage `devkit.ssh.recent`, mới nhất trước).
  *  `hostId` = host đã lưu; host tạm (ô kết nối nhanh) có `hostId` bắt đầu bằng `adhoc:` và giữ đủ thông tin để mở lại. */
 export interface RecentConn {
   hostId: string;
@@ -11,7 +11,7 @@ export interface RecentConn {
   ts: number;
 }
 
-const KEY = "devstation.ssh.recent";
+const KEY = "devkit.ssh.recent";
 /** Số mục giữ lại (sidebar chỉ hiện vài mục đầu). */
 export const RECENT_MAX = 8;
 

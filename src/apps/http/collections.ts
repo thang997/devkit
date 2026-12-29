@@ -59,7 +59,7 @@ export interface FolderNode {
 }
 export type TreeNode = ReqNode | FolderNode;
 
-const KEY = "devstation.http.collections";
+const KEY = "devkit.http.collections";
 
 function load(): TreeNode[] {
   try {

@@ -5,7 +5,7 @@ import type { Env } from "../../shell/env";
  * Environment của app HTTP (kiểu Postman): nhiều bộ biến DEV / STAGING / PROD, chọn MỘT bộ đang dùng cho mọi tab.
  * Thứ tự ưu tiên khi cùng tên: thư mục gần nhất › thư mục cha › environment đang chọn › biến chung 🔑 › biến tự sinh.
  * Environment PROD: tab request viền đỏ + gửi method ghi phải xác nhận (như thư mục PROD).
- * Lưu localStorage `devstation.http.envs`. Không phụ thuộc collections.ts / vars.ts (vars.ts đọc lớp này cho script).
+ * Lưu localStorage `devkit.http.envs`. Không phụ thuộc collections.ts / vars.ts (vars.ts đọc lớp này cho script).
  */
 export interface HttpEnv {
   id: string;
@@ -21,7 +21,7 @@ export interface EnvState {
   active: string | null;
 }
 
-const KEY = "devstation.http.envs";
+const KEY = "devkit.http.envs";
 const KINDS: Env[] = ["dev", "staging", "prod"];
 
 /** Chuẩn hoá dữ liệu đọc từ localStorage (cũ / hỏng) thành trạng thái hợp lệ. */

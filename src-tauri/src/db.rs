@@ -940,7 +940,7 @@ pub async fn db_struct(state: State<'_, DbState>, id: String, schema: String) ->
 
 /* ── Lưu mật khẩu DB vào Windows Credential Manager (giống Navicat "save password") ── */
 fn pw_entry(id: &str) -> Option<keyring::Entry> {
-    keyring::Entry::new("DevStation DB", id).ok()
+    crate::legacy::secret("DevKit DB", id).ok()
 }
 #[tauri::command]
 pub fn db_save_password(id: String, password: String) -> Result<(), String> {

@@ -1,4 +1,4 @@
-//! MCP server (Model Context Protocol) — cho Claude Code / AI agent dùng DevStation: chạy query trên kết nối DB đã lưu,
+//! MCP server (Model Context Protocol) — cho Claude Code / AI agent dùng DevKit: chạy query trên kết nối DB đã lưu,
 //! lệnh Redis, lệnh trên host SSH, gửi request HTTP, bật/tắt tunnel… bằng chính cấu hình + mật khẩu (keyring) của app.
 //!
 //! - Transport "Streamable HTTP" tối giản: `POST http://127.0.0.1:<port>/mcp`, body JSON-RPC 2.0, trả `application/json`
@@ -7,7 +7,7 @@
 //! - Rust chỉ lo giao thức. Công cụ (danh sách + thực thi) nằm ở JS: cửa sổ ẨN `mcp` (`index.html?mcp=1`, `src/mcp/`)
 //!   đọc kết nối đã lưu trong localStorage, gọi lệnh Tauri của từng app (cửa sổ này được cấp quyền db/redis/ssh/http —
 //!   perms.rs). Cửa sổ mở lười ở lần gọi đầu, đăng ký công cụ bằng `mcp_register_tools`, trả kết quả `mcp_reply`.
-//! - Cấu hình `%LOCALAPPDATA%/DevStation/mcp.json` {enabled, port, token}.
+//! - Cấu hình `%LOCALAPPDATA%/DevKit/mcp.json` {enabled, port, token}.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -59,8 +59,8 @@ pub struct McpState {
 fn settings_file() -> std::path::PathBuf {
     std::env::var_os("LOCALAPPDATA")
         .map(std::path::PathBuf::from)
-        .map(|p| p.join("DevStation"))
-        .unwrap_or_else(|| std::env::temp_dir().join("devstation"))
+        .map(|p| p.join("DevKit"))
+        .unwrap_or_else(|| std::env::temp_dir().join("devkit"))
         .join("mcp.json")
 }
 
@@ -334,8 +334,8 @@ async fn handle_rpc(app: &AppHandle, msg: Value) -> Option<Value> {
                 json!({
                     "protocolVersion": ver,
                     "capabilities": { "tools": { "listChanged": false } },
-                    "serverInfo": { "name": "devstation", "version": app.package_info().version.to_string() },
-                    "instructions": "Dev Kit: dùng kết nối ĐÃ LƯU trong app (DB, Redis, SSH host, HTTP collection, tunnel). Gọi devstation_list trước để biết tên kết nối. Kết nối PROD: lệnh ghi bị chặn trừ khi truyền allowProdWrite=true — chỉ làm khi người dùng yêu cầu rõ."
+                    "serverInfo": { "name": "devkit", "version": app.package_info().version.to_string() },
+                    "instructions": "Dev Kit: dùng kết nối ĐÃ LƯU trong app (DB, Redis, SSH host, HTTP collection, tunnel). Gọi devkit_list trước để biết tên kết nối. Kết nối PROD: lệnh ghi bị chặn trừ khi truyền allowProdWrite=true — chỉ làm khi người dùng yêu cầu rõ."
                 }),
             )
         }

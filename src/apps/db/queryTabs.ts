@@ -1,5 +1,5 @@
 // Nhiều tab query trong một phiên kết nối (kiểu Navicat/DBeaver): mỗi tab một ô SQL + kết quả riêng.
-// Danh sách tab + nội dung SQL lưu localStorage theo kết nối (`devstation.db.qtabs.<connId>`), mở lại tab kết nối là có lại.
+// Danh sách tab + nội dung SQL lưu localStorage theo kết nối (`devkit.db.qtabs.<connId>`), mở lại tab kết nối là có lại.
 
 export interface QTab {
   id: string;
@@ -11,7 +11,7 @@ export interface QTab {
 }
 export interface QTabsState { tabs: QTab[]; active: string }
 
-const key = (connId: string) => `devstation.db.qtabs.${connId}`;
+const key = (connId: string) => `devkit.db.qtabs.${connId}`;
 export const newQTabId = () => `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 /** Tên tab mới: `<base> N` với N = lớn nhất đang có + 1 (đóng tab giữa không làm trùng số). */

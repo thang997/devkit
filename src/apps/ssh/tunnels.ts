@@ -17,7 +17,7 @@ export interface SavedTunnel {
   /** Đích (không dùng cho D). */
   remoteHost: string;
   remotePort: number;
-  /** Tự mở tunnel này (chạy nền) ngay khi mở DevStation — không cần mở app SSH. */
+  /** Tự mở tunnel này (chạy nền) ngay khi mở DevKit — không cần mở app SSH. */
   autostart?: boolean;
   /** Thư mục chứa (tunnelFolders trong folders.ts); rỗng / thư mục đã xoá = ở gốc. */
   folderId?: string;
@@ -33,7 +33,7 @@ export interface TunRuntime {
   msg: string;
 }
 
-const KEY = "devstation.ssh.tunnels";
+const KEY = "devkit.ssh.tunnels";
 
 function load(): SavedTunnel[] {
   try {
@@ -104,7 +104,7 @@ const toCfg = (t: SavedTunnel): TunnelCfg => ({
 /**
  * Tunnel chạy NỀN phía Rust (`tunsup.rs`): mở, đọc lỗi, tự nối lại (3s, 6s, 12s… tối đa 60s), lỗi cố định (sai key,
  * host key, cổng local bận…) thì dừng — đều ở Rust, KHÔNG phụ thuộc cửa sổ SSH còn mở. Tunnel ⚡ được Rust mở ngay khi
- * DevStation khởi động. Cửa sổ SSH chỉ hiển thị/điều khiển: `syncRunningTunnels` + event `ssh-tunnel-state`.
+ * DevKit khởi động. Cửa sổ SSH chỉ hiển thị/điều khiển: `syncRunningTunnels` + event `ssh-tunnel-state`.
  * `startTunnel` khi đang chạy = mở lại từ đầu (Rust giết tiến trình cũ, chờ nhả cổng rồi mở).
  */
 export async function startTunnel(id: string) {

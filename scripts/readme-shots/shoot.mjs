@@ -79,7 +79,7 @@ try {
       const handlers = `window.__mockHandlers=(${(s.handlers ?? (() => ({}))).toString()})();`;
       // localStorage chỉ ghi được khi đã có origin → mở một file tĩnh cùng origin trước.
       await p.send("Page.navigate", { url: BASE + "favicon.png" }); await sleep(300);
-      const storage = { "devstation.theme": s.theme ?? "dark", "devstation.lang": s.lang ?? "en", ...(s.storage ?? {}) };
+      const storage = { "devkit.theme": s.theme ?? "dark", "devkit.lang": s.lang ?? "en", ...(s.storage ?? {}) };
       await p.evaluate("localStorage.clear();" + Object.entries(storage)
         .map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)},${JSON.stringify(typeof v === "string" ? v : JSON.stringify(v))});`).join(""));
       await p.send("Page.addScriptToEvaluateOnNewDocument", { source: handlers + "\n" + mock });

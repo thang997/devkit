@@ -30,7 +30,7 @@ export function jumpCfgFor(h: SavedHost | undefined, all: SavedHost[]): { host: 
   return j && j.host.trim() ? { host: j.host.trim(), port: j.port || 22, user: j.user.trim(), keyPath: j.keyPath } : undefined;
 }
 
-const KEY = "devstation.ssh.hosts";
+const KEY = "devkit.ssh.hosts";
 
 function load(): SavedHost[] {
   try {

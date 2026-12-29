@@ -2,7 +2,7 @@
 //!
 //! - Bộ chạy `libvosk.dll` (+ runtime GCC đi kèm) và mô hình KHÔNG đóng gói vào bộ cài: tải về lần đầu dùng từ nguồn
 //!   chính thức (GitHub alphacep / alphacephei.com), **kiểm SHA-256 ghim sẵn** rồi mới giải nén vào
-//!   `%LOCALAPPDATA%/DevStation/vosk/`. Tải tiếp được khi rớt mạng (Range).
+//!   `%LOCALAPPDATA%/DevKit/vosk/`. Tải tiếp được khi rớt mạng (Range).
 //! - Nạp dll lúc chạy bằng `libloading` (C API của Vosk: model_new / recognizer_new / accept_waveform / result…).
 //! - Âm thanh vào: PCM 16 kHz mono 16-bit — máy có ffmpeg thì ffmpeg giải mã thẳng ra stdout (không file tạm);
 //!   không có thì UI giải mã bằng WebView thành WAV tạm rồi truyền đường dẫn.
@@ -302,7 +302,7 @@ fn http() -> &'static reqwest::Client {
         reqwest::Client::builder()
             .connect_timeout(std::time::Duration::from_secs(20))
             .read_timeout(std::time::Duration::from_secs(60))
-            .user_agent("DevStation")
+            .user_agent("DevKit")
             .build()
             .unwrap_or_default()
     })
@@ -677,7 +677,7 @@ fn open_source(input: &str, wav: Option<&str>) -> Result<(Source, Option<u64>), 
 /// Nhận dạng. `lang`: en | ja. `wav`: WAV 16 kHz mono (khi không có ffmpeg). `duration` (giây) để tính %.
 /// Từ nhận được gửi dần qua `on_event` (UI hiện chữ ngay), trả về toàn bộ khi xong.
 ///
-/// **Vosk chạy trong TIẾN TRÌNH CON** (chính devstation.exe với `--stt-worker <lang>`, xem `worker_main`): đo được
+/// **Vosk chạy trong TIẾN TRÌNH CON** (chính devkit.exe với `--stt-worker <lang>`, xem `worker_main`): đo được
 /// mô hình small ~640 MB, `vosk_model_free` chỉ trả ~120 MB — phần còn lại bộ cấp phát trong libvosk.dll giữ tới khi
 /// tiến trình thoát (app dev: tiến trình chính kẹt ~1 GB sau lần nhận dạng đầu). Tiến trình con thoát sau mỗi lượt →
 /// Windows thu hồi hết; dll lỗi / crash cũng không kéo app sập theo. Đổi lại mỗi lượt nạp lại mô hình (~1–2s).
@@ -778,7 +778,7 @@ fn quiet_cut(pcm: &[u8], window: usize) -> usize {
 }
 
 fn spawn_worker(lang: &str) -> Result<std::process::Child, String> {
-    // Test: tiến trình test không phải devstation.exe → chỉ ra exe thật bằng DS_STT_EXE.
+    // Test: tiến trình test không phải devkit.exe → chỉ ra exe thật bằng DS_STT_EXE.
     let exe = match std::env::var_os("DS_STT_EXE").filter(|_| cfg!(test)) {
         Some(p) => PathBuf::from(p),
         None => std::env::current_exe().map_err(|e| e.to_string())?,
@@ -1041,7 +1041,7 @@ fn transcribe_in_worker(
     Ok(all)
 }
 
-/// Chế độ tiến trình con `devstation.exe --stt-worker <lang>` (gọi đầu `main`, trước khi dựng Tauri): nạp Vosk +
+/// Chế độ tiến trình con `devkit.exe --stt-worker <lang>` (gọi đầu `main`, trước khi dựng Tauri): nạp Vosk +
 /// mô hình MỘT lần, rồi lặp: đọc khung `[u32 LE độ dài][PCM 16 kHz mono s16le]` từ stdin, nhận dạng khúc đó (bộ nhận
 /// dạng mới mỗi khúc, mốc thời gian tính từ đầu khúc), in "W <json>" từng đoạn + "C" khi xong khúc. Hết stdin / độ dài
 /// 0 → thoát. Lỗi → "E <lỗi>". Trả mã thoát.
@@ -1107,7 +1107,7 @@ pub struct TrOut {
     fallback: Option<String>,
 }
 
-/// Dịch phụ đề: DeepL nếu có key (keyring "DevStation Translate", dùng chung Web Translate), hết hạn mức / lỗi thì tự
+/// Dịch phụ đề: DeepL nếu có key (keyring "DevKit Translate", dùng chung Web Translate), hết hạn mức / lỗi thì tự
 /// sang Google miễn phí. `html`: mỗi phần tử là một ĐOẠN nhiều câu bọc `<a i=k>` — dịch cả đoạn (đủ ngữ
 /// cảnh) mà vẫn giữ thẻ để UI tách lại từng câu.
 #[tauri::command]
@@ -1145,7 +1145,7 @@ mod tests {
 mod par_probe {
     use super::*;
 
-    /// `DS_TEST_STT=<video/âm thanh> DS_STT_EXE=<target/debug/devstation.exe> [DS_TEST_STT_LANG=ja] [DS_STT_WORKERS=n]
+    /// `DS_TEST_STT=<video/âm thanh> DS_STT_EXE=<target/debug/devkit.exe> [DS_TEST_STT_LANG=ja] [DS_STT_WORKERS=n]
     /// cargo test stt::par_probe -- --nocapture` — thời gian nhận dạng chia khúc song song + chữ ra.
     #[test]
     fn parallel() {

@@ -18,11 +18,11 @@ import type { RunItem } from "./runner";
 
 type Prefs = { vus: number; durationSec: number; rampSec: number; thinkMs: number; scripts: boolean };
 const DEF: Prefs = { vus: 10, durationSec: 30, rampSec: 5, thinkMs: 0, scripts: false };
-const key = (id: string) => `devstation.http.load.${id}`;
+const key = (id: string) => `devkit.http.load.${id}`;
 function loadPrefs(id: string): Prefs {
   try { return { ...DEF, ...JSON.parse(localStorage.getItem(key(id)) || "{}") }; } catch { return DEF; }
 }
-const timeoutNow = () => { const v = Number(localStorage.getItem("devstation.http.timeoutSecs")); return Number.isFinite(v) && v >= 0 ? v : 30; };
+const timeoutNow = () => { const v = Number(localStorage.getItem("devkit.http.timeoutSecs")); return Number.isFinite(v) && v >= 0 ? v : 30; };
 const clampInt = (v: string, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.trunc(Number(v)) || 0));
 
 export function LoadView({ folderId, folderName, items, data, envSlot, dataSlot, left, onBusy }: {

@@ -35,7 +35,7 @@ Một bộ công cụ do một người tự xây cho chính quy trình của m�
 
 ## Brand Commitments
 
-- Tên: Dev Kit (tên nội bộ DevStation — xem CLAUDE.md). Icon app vẽ bằng code (scripts/make-icons.mjs); mỗi app có icon lucide + màu riêng.
+- Tên: Dev Kit (tên nội bộ DevKit — xem CLAUDE.md). Icon app vẽ bằng code (scripts/make-icons.mjs); mỗi app có icon lucide + màu riêng.
 - Người dùng đã từ chối rõ: trang trí, gradient, thẻ (card) kiểu landing page; giao diện trông như template SaaS; bất cứ thứ gì làm chậm thao tác (thêm bước, animation dài, chữ quá to).
 
 ## Evidence on Hand

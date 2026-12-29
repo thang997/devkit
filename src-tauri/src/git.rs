@@ -1152,7 +1152,7 @@ pub async fn git_switch(path: String, branch: String, create: bool, track: bool)
 #[tauri::command]
 pub async fn git_switch_bring(path: String, branch: String, create: bool, track: bool) -> Result<String, String> {
     let _serial = repo_lock(&path).lock_owned().await;
-    let st = raw(&path, &["stash", "push", "-u", "-m", "DevStation: chuyển nhánh"]).await?;
+    let st = raw(&path, &["stash", "push", "-u", "-m", "DevKit: chuyển nhánh"]).await?;
     if !st.status.success() {
         return Err(err_text(&st));
     }
@@ -1181,7 +1181,7 @@ pub async fn git_switch_bring(path: String, branch: String, create: bool, track:
 #[tauri::command]
 pub async fn git_stash(path: String, pop: bool) -> Result<String, String> {
     let _serial = repo_lock(&path).lock_owned().await;
-    let args: &[&str] = if pop { &["stash", "pop"] } else { &["stash", "push", "-u", "-m", "DevStation"] };
+    let args: &[&str] = if pop { &["stash", "pop"] } else { &["stash", "push", "-u", "-m", "DevKit"] };
     git(&path, args).await.map(|s| s.trim().to_string())
 }
 
@@ -1336,7 +1336,7 @@ pub async fn git_enable_manager() -> Result<(), String> {
 
 /// Lưu username + token cho một host vào credential helper của máy (giống `git credential approve`).
 /// Với host GitHub: xác minh token qua API trước khi lưu để báo lỗi ngay nếu sai.
-/// DevStation KHÔNG tự lưu token ở đâu khác — chỉ chuyển cho git. Token không bị ghi log.
+/// DevKit KHÔNG tự lưu token ở đâu khác — chỉ chuyển cho git. Token không bị ghi log.
 /// Trả về tên tài khoản (login GitHub nếu xác minh được, không thì chính username).
 #[tauri::command]
 pub async fn git_store_credential(host: String, username: String, token: String) -> Result<String, String> {
@@ -1378,7 +1378,7 @@ async fn github_login(host: &str, token: &str) -> Result<(String, Option<String>
     };
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
-        .user_agent(concat!("DevStation/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("DevKit/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| e.to_string())?;
     let resp = client
@@ -1662,7 +1662,7 @@ mod tests {
     /// Chạy git thật trên repo tạm: commit → sửa → status → diff → stage → log.
     #[tokio::test]
     async fn gom_object_roi() {
-        let dir = std::env::temp_dir().join(format!("devstation-git-gc-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("devkit-git-gc-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.to_string_lossy().to_string();
@@ -1691,7 +1691,7 @@ mod tests {
 
     #[tokio::test]
     async fn vong_doi_repo_that() {
-        let dir = std::env::temp_dir().join(format!("devstation-git-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("devkit-git-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.to_string_lossy().to_string();

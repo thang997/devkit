@@ -3,7 +3,7 @@ import { useWorkbench } from "../store/workbench";
 import { focusWindow, isMainWindow, launchApp, windowAppParam } from "./windows";
 
 /**
- * Mở file từ Explorer (double-click .pdf khi đã đặt DevStation làm app mở PDF):
+ * Mở file từ Explorer (double-click .pdf khi đã đặt DevKit làm app mở PDF):
  * - App chưa chạy: Rust đọc tham số dòng lệnh vào hàng đợi → cửa sổ main vào thẳng app PDF (chờ trước lần vẽ đầu).
  * - App đang chạy: tauri-plugin-single-instance chuyển tham số sang tiến trình này → Rust xếp hàng + phát
  *   `pdf-open-request` tới MỘT cửa sổ (ưu tiên cửa sổ app PDF, rồi main; Rust KHÔNG đưa cửa sổ đó lên trước) → cửa sổ

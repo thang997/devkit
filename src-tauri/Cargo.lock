@@ -1221,8 +1221,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "devstation"
-version = "0.9.10"
+name = "devkit"
+version = "0.9.11"
 dependencies = [
  "aes",
  "amqprs",

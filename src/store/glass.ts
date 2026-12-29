@@ -7,7 +7,7 @@ import { isTauri } from "@tauri-apps/api/core";
 export type GlassMode = "off" | "auto" | "mica" | "acrylic";
 type Effect = "mica" | "acrylic";
 
-const KEY = "devstation.glass";
+const KEY = "devkit.glass";
 const MODES: GlassMode[] = ["off", "auto", "mica", "acrylic"];
 
 function read(): GlassMode {

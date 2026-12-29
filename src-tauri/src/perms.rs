@@ -91,7 +91,7 @@ pub async fn config_export(app: tauri::AppHandle, content: String, file_name: St
     use tauri_plugin_dialog::DialogExt;
     let name: String = file_name.chars().filter(|c| c.is_alphanumeric() || "-_.".contains(*c)).collect();
     let picked = tauri::async_runtime::spawn_blocking(move || {
-        app.dialog().file().set_title(title).set_file_name(if name.is_empty() { "devstation-config.json".into() } else { name }).add_filter("JSON", &["json"]).blocking_save_file()
+        app.dialog().file().set_title(title).set_file_name(if name.is_empty() { "devkit-config.json".into() } else { name }).add_filter("JSON", &["json"]).blocking_save_file()
     })
     .await
     .map_err(|e| e.to_string())?;

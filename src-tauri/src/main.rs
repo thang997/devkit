@@ -36,6 +36,7 @@ mod tray;
 mod mcp;
 mod webtr;
 mod update;
+mod legacy;
 
 /// Lệnh mẫu để UI kiểm tra cầu nối Rust ↔ webview.
 /// Các module git / http / ssh sẽ đăng ký lệnh của mình vào đây.
@@ -47,7 +48,7 @@ fn app_info() -> serde_json::Value {
     })
 }
 
-/// Thư mục dữ liệu của app (`%LOCALAPPDATA%/DevStation`) — Settings → About hiện đường dẫn.
+/// Thư mục dữ liệu của app (`%LOCALAPPDATA%/DevKit`) — Settings → About hiện đường dẫn.
 #[tauri::command]
 fn app_data_dir() -> String {
     pdf::data_dir().to_string_lossy().into_owned()
@@ -76,6 +77,12 @@ fn main() {
     // Vừa tắt app để cài bản cập nhật mà mở lại ngay khi trình cài chưa xong → chờ ngầm rồi mở bản mới (không nháy cửa sổ).
     #[cfg(all(windows, not(debug_assertions)))]
     update::defer_if_installing();
+    // Tên nội bộ cũ DevStation (≤ 0.9.10) → DevKit: chuyển thư mục dữ liệu + registry của exe cũ (chạy lại không làm gì).
+    legacy::migrate_data_dir();
+    #[cfg(all(windows, not(debug_assertions)))]
+    if let Ok(exe) = std::env::current_exe() {
+        legacy::migrate_registry(&exe.to_string_lossy());
+    }
     let builder = tauri::Builder::default();
     // Phải đăng ký ĐẦU TIÊN: mở file .pdf khi app đang chạy → chuyển cho tiến trình đang chạy (app PDF).
     // Chỉ ở bản cài: bản dev (`app:dev`) cùng identifier → đang mở bản cài thì bản dev bị chuyển sang đó rồi tự thoát.
@@ -114,7 +121,7 @@ fn main() {
             media::init();
             // Phân quyền lệnh theo cửa sổ (perms.rs) — PHẢI chạy trước khi cửa sổ nào gọi lệnh.
             perms::init(app.handle())?;
-            // Tunnel ⚡ autostart chạy nền ngay khi mở DevStation (không cần mở app SSH).
+            // Tunnel ⚡ autostart chạy nền ngay khi mở DevKit (không cần mở app SSH).
             tunsup::init(app.handle());
             // Icon khay: đóng cửa sổ cuối = thu xuống khay, menu chuột phải (mở app, tunnel, thoát…). Lỗi → chạy như cũ.
             if let Err(e) = tray::init(app.handle()) {
@@ -395,7 +402,7 @@ fn main() {
             pdf::pdf_open_settings,
         ])
         .build(tauri::generate_context!())
-        .expect("không khởi động được DevStation")
+        .expect("không khởi động được DevKit")
         .run(|app, ev| {
             // Tắt app: kill tiến trình ssh/sftp con (Windows không tự kill con → tunnel mồ côi giữ kết nối server).
             if let tauri::RunEvent::Exit = ev {

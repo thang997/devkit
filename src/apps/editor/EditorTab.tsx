@@ -42,10 +42,10 @@ const ENCODINGS: { id: string; enc: string; bom: boolean; label: string }[] = [
 const encLabel = (enc: string, bom: boolean) => ENCODINGS.find((e) => e.enc === enc && (e.enc !== "utf-8" || e.bom === bom))?.label ?? enc;
 
 /** Tự xuống dòng (Alt+Z). Mặc định BẬT (thu nhỏ cửa sổ thì chữ co theo, như người dùng muốn). Khoá mới: khoá cũ
- *  `devstation.editor.wrap` bị effect ghi "0" ngay lần mở đầu nên không phân biệt được "người dùng tắt" với "mặc định". */
-const LS_WRAP = "devstation.editor.wordWrap";
-const LS_FONT = "devstation.editor.fontSize";
-const LS_PREVIEW = "devstation.editor.preview";
+ *  `devkit.editor.wrap` bị effect ghi "0" ngay lần mở đầu nên không phân biệt được "người dùng tắt" với "mặc định". */
+const LS_WRAP = "devkit.editor.wordWrap";
+const LS_FONT = "devkit.editor.fontSize";
+const LS_PREVIEW = "devkit.editor.preview";
 /** Ngôn ngữ có xem trước. */
 const PREVIEWABLE: LangId[] = ["html"];
 const CHECKABLE: LangId[] = ["json", "xml", "javascript"];

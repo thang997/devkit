@@ -7,7 +7,7 @@
 //!    gói dữ liệu, không giải mã → chất lượng y nguyên, nhanh. WAV thì UI giải mã bằng WebView2 (`decodeAudioData`)
 //!    rồi ghi từng khúc qua `media_write`.
 //!
-//! File kéo-thả (HTML5, không có đường dẫn) được UI chép vào thư mục tạm `%TEMP%/devstation-media` qua `media_write`.
+//! File kéo-thả (HTML5, không có đường dẫn) được UI chép vào thư mục tạm `%TEMP%/devkit-media` qua `media_write`.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -30,7 +30,7 @@ fn jobs() -> &'static Mutex<HashMap<String, (Arc<AtomicBool>, Arc<Notify>)>> {
 
 /// Thư mục tạm của tool (file kéo-thả được chép vào, file m4a trung gian khi xuất WAV không ffmpeg).
 pub fn temp_dir() -> PathBuf {
-    let d = std::env::temp_dir().join("devstation-media");
+    let d = std::env::temp_dir().join("devkit-media");
     let _ = std::fs::create_dir_all(&d);
     d
 }

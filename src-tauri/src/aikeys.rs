@@ -1,6 +1,6 @@
 //! API key của các dịch vụ AI (Gemini, DeepSeek, Groq, OpenRouter…) — cấu hình ở app Settings; Video Translate dùng để dịch phụ đề (`ai_translate`), sau này agent.
 //!
-//! Key nằm trong kho mật khẩu của hệ điều hành (keyring service `"DevStation AI"`, tài khoản = id mục cấu hình). UI thường
+//! Key nằm trong kho mật khẩu của hệ điều hành (keyring service `"DevKit AI"`, tài khoản = id mục cấu hình). UI thường
 //! chỉ biết "đã lưu / chưa" và nhờ Rust kiểm tra (`ai_key_test` gọi `GET <base>/models`); ngoại lệ duy nhất là nút Copy key
 //! ở Settings (`ai_key_reveal`, chỉ cửa sổ app settings gọi được).
 //! Thông tin không bí mật của mục (nhà cung cấp, tên, base URL, model) giữ ở localStorage phía UI.
@@ -9,7 +9,7 @@ use serde::Serialize;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-const KEYRING_SERVICE: &str = "DevStation AI";
+const KEYRING_SERVICE: &str = "DevKit AI";
 
 fn check_id(id: &str) -> Result<(), String> {
     if id.is_empty() || id.len() > 64 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
@@ -20,7 +20,7 @@ fn check_id(id: &str) -> Result<(), String> {
 
 fn entry(id: &str) -> Result<keyring::Entry, String> {
     check_id(id)?;
-    keyring::Entry::new(KEYRING_SERVICE, id).map_err(|e| e.to_string())
+    crate::legacy::secret(KEYRING_SERVICE, id).map_err(|e| e.to_string())
 }
 
 pub(crate) fn key_of(id: &str) -> Option<String> {
@@ -58,7 +58,7 @@ pub fn ai_key_forget(id: String) -> Result<(), String> {
 
 fn http() -> &'static reqwest::Client {
     static H: OnceLock<reqwest::Client> = OnceLock::new();
-    H.get_or_init(|| reqwest::Client::builder().timeout(Duration::from_secs(20)).user_agent("DevStation").build().unwrap_or_default())
+    H.get_or_init(|| reqwest::Client::builder().timeout(Duration::from_secs(20)).user_agent("DevKit").build().unwrap_or_default())
 }
 
 /// Chỉ https (http chỉ cho máy cục bộ — vd. Ollama / LM Studio), không có thông tin đăng nhập trong URL.
@@ -200,7 +200,7 @@ pub async fn ai_key_test(id: String, base_url: String, auth: String, key: Option
 
 pub(crate) fn http_long() -> &'static reqwest::Client {
     static H: OnceLock<reqwest::Client> = OnceLock::new();
-    H.get_or_init(|| reqwest::Client::builder().timeout(Duration::from_secs(120)).user_agent("DevStation").build().unwrap_or_default())
+    H.get_or_init(|| reqwest::Client::builder().timeout(Duration::from_secs(120)).user_agent("DevKit").build().unwrap_or_default())
 }
 
 fn lang_name(code: &str) -> String {

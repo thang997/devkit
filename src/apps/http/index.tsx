@@ -146,7 +146,7 @@ interface ReqState {
 }
 
 /**
- * Bản cũ lưu trạng thái từng tab vào localStorage `devstation.http.req.<id tab>` nhưng tab không được khôi phục khi mở lại app,
+ * Bản cũ lưu trạng thái từng tab vào localStorage `devkit.http.req.<id tab>` nhưng tab không được khôi phục khi mở lại app,
  * còn id tab đếm lại từ 1 → tab mới mở sau khi khởi động lại nạp nhầm nội dung tab cũ cùng id (dán curl, lưu, mở lại thì ra
  * request khác). Đã bỏ lưu theo tab; xoá các khoá sót lại.
  */
@@ -154,7 +154,7 @@ function purgeTabState() {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
-      if (k?.startsWith("devstation.http.req.")) localStorage.removeItem(k);
+      if (k?.startsWith("devkit.http.req.")) localStorage.removeItem(k);
     }
   } catch {
     /* không có localStorage */
@@ -228,7 +228,7 @@ function savedReqSnapshot(id: string): string | null {
     return undefined;
   };
   try {
-    const raw = JSON.parse(localStorage.getItem("devstation.http.collections") || "[]");
+    const raw = JSON.parse(localStorage.getItem("devkit.http.collections") || "[]");
     const n = Array.isArray(raw) ? find(raw as TreeNode[]) : undefined;
     return n && n.kind === "req" ? reqSnapshot(n.req as Partial<ReqState>) : null;
   } catch {
@@ -1200,7 +1200,7 @@ function openSavedById(id: string) {
     }
     return null;
   };
-  const tree = JSON.parse(localStorage.getItem("devstation.http.collections") || "[]") as TreeNode[];
+  const tree = JSON.parse(localStorage.getItem("devkit.http.collections") || "[]") as TreeNode[];
   const n = find(tree);
   if (n) openSavedRequest(n.id, n.name, n.req);
 }
@@ -1222,7 +1222,7 @@ function ReqTabView({ tab }: { tab: Tab }) {
   /** Lượt gửi hiện tại: id để Hủy + bỏ qua kết quả của lượt cũ (đã hủy / bị thay). */
   const sendIdRef = useRef<string | null>(null);
   const [timeoutSecs, setTimeoutSecs] = useState(() => {
-    const v = localStorage.getItem("devstation.http.timeoutSecs");
+    const v = localStorage.getItem("devkit.http.timeoutSecs");
     return v == null ? 30 : Math.max(0, Number(v) || 0);
   });
   const [error, setError] = useState("");
@@ -1592,7 +1592,7 @@ function ReqTabView({ tab }: { tab: Tab }) {
       payload: { method: req.method, url: req.url, headers: req.headers, body: req.body, insecure: req.insecure, auth: req.auth, preScript: req.preScript, script: req.script, extract: req.extract, kind: req.kind, gqlVars: req.gqlVars, soapVersion: req.soapVersion, soapAction: req.soapAction, examples: req.examples, mq: req.mq, grpc: req.grpc },
     });
   };
-  const setTimeoutPersist = (v: number) => { setTimeoutSecs(v); localStorage.setItem("devstation.http.timeoutSecs", String(v)); };
+  const setTimeoutPersist = (v: number) => { setTimeoutSecs(v); localStorage.setItem("devkit.http.timeoutSecs", String(v)); };
 
   // Body có phải JSON hợp lệ (để bật nút Format/Minify).
   const bodyIsJson = useMemo(() => {
@@ -2107,7 +2107,7 @@ interface RespApi {
 }
 
 type ResView = "tree" | "pretty" | "raw";
-const RES_VIEW_KEY = "devstation.http.resView";
+const RES_VIEW_KEY = "devkit.http.resView";
 /** Quá cỡ này thì không tô chỗ khớp tìm kiếm trong Pretty/Raw (tránh đơ). */
 const MARK_MAX = 2 * 1024 * 1024;
 

@@ -34,7 +34,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 
 /* ── File gần đây (chỉ file có đường dẫn) ── */
 export interface Recent { path: string; name: string; ts: number }
-const RECENT_KEY = "devstation.pdf.recent";
+const RECENT_KEY = "devkit.pdf.recent";
 const readRecent = (): Recent[] => {
   try { return JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]"); } catch { return []; }
 };
@@ -107,7 +107,7 @@ export const useDefaultFlow = () =>
 /** Đã thành mặc định (đọc lại khi quay về app) → tắt hướng dẫn. */
 export const defaultDoneSeen = () => { if (flow.guide) setFlow({ guide: false }); };
 
-/** Đặt DevStation làm app mở PDF: đăng ký + hộp thoại "How do you want to open" của Windows (OpenWith.exe, chờ đóng).
+/** Đặt DevKit làm app mở PDF: đăng ký + hộp thoại "How do you want to open" của Windows (OpenWith.exe, chờ đóng).
  *  Chưa thành mặc định (bấm ra ngoài / không tick "Always") → mở Settings → Default apps + hiện hướng dẫn từng bước. */
 export async function setDefaultPdfApp(file?: string) {
   const log = useWorkbench.getState().log;

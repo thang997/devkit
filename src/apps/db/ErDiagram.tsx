@@ -52,7 +52,7 @@ export function ErDiagram({ dbId, connKey, db, focus: focusTable, onClose, onOpe
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
-  const storeKey = `devstation.db.er.${connKey}.${db}`;
+  const storeKey = `devkit.db.er.${connKey}.${db}`;
   const [moved, setMoved] = useState<Record<string, Pos>>(() => {
     try { return JSON.parse(localStorage.getItem(storeKey) ?? "{}"); } catch { return {}; }
   });

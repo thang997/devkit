@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { confirmDialog } from "./confirm";
 import { t } from "../store/lang";
+import { legacyKey } from "./legacyStorage";
 
 /**
  * Xuất / nhập toàn bộ cấu hình (localStorage) ra file JSON — để chuyển dữ liệu
@@ -10,7 +11,8 @@ import { t } from "../store/lang";
  */
 
 interface ConfigFile {
-  app: "DevStation";
+  /** "DevStation" = file xuất từ bản ≤ 0.9.10 (khoá `devstation.*`, nhập vào thì đổi sang `devkit.*`). */
+  app: "DevKit" | "DevStation";
   format: 1;
   exportedAt: string;
   data: Record<string, string>;
@@ -26,11 +28,11 @@ export async function exportConfig(): Promise<string | null> {
     const k = localStorage.key(i);
     if (k != null) data[k] = localStorage.getItem(k) ?? "";
   }
-  const file: ConfigFile = { app: "DevStation", format: 1, exportedAt: new Date().toISOString(), data };
+  const file: ConfigFile = { app: "DevKit", format: 1, exportedAt: new Date().toISOString(), data };
   // Rust tự mở hộp thoại lưu rồi ghi (perms.rs) — màn hình chung KHÔNG có quyền ghi file tuỳ ý.
   return invoke<string | null>("config_export", {
     content: JSON.stringify(file, null, 2),
-    fileName: `devstation-config-${stamp()}.json`,
+    fileName: `devkit-config-${stamp()}.json`,
     title: t("shell.exportDevstationConfig"),
   });
 }
@@ -43,7 +45,7 @@ export async function importConfig(): Promise<boolean> {
   if (text == null) return false;
   let file: ConfigFile;
   try { file = JSON.parse(text); } catch { throw new Error(t("shell.notAValidJsonFile")); }
-  if (file?.app !== "DevStation" || typeof file.data !== "object" || !file.data) {
+  if ((file?.app !== "DevKit" && file?.app !== "DevStation") || typeof file.data !== "object" || !file.data) {
     throw new Error(t("shell.thisIsNotADevstationConfig"));
   }
   const keys = Object.keys(file.data);
@@ -54,7 +56,7 @@ export async function importConfig(): Promise<boolean> {
     message: t("shell.importConfigEntriesExportedExistingEntries", { keysLength: keys.length, p: file.exportedAt.slice(0, 16).replace("T", " ") }),
   });
   if (!ok) return false;
-  for (const k of keys) localStorage.setItem(k, String(file.data[k]));
+  for (const k of keys) localStorage.setItem(legacyKey(k), String(file.data[k]));
   location.reload();
   return true;
 }
