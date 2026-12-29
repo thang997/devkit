@@ -5,6 +5,7 @@
 import type { Auth, Header } from "./api";
 import { NO_AUTH } from "./api";
 import type { SavedReq } from "./collections";
+import type { MockExample } from "./mock";
 
 /** Một nút đã chuyển: thư mục (có con) hoặc request. */
 export type PmNode =
@@ -155,10 +156,24 @@ function convertItems(items: Any, inh: Inherit, stats: { unsupported: number; to
       out.push({ kind: "folder", name, children: convertItems(it.item, child, stats) });
     } else if (it.request) {
       stats.total++;
-      out.push({ kind: "req", name, req: convertRequest(name, it.request, it, inh, stats) });
+      const req = convertRequest(name, it.request, it, inh, stats);
+      const examples = convertResponses(it.response);
+      out.push({ kind: "req", name, req: examples.length ? { ...req, examples } : req });
     }
   }
   return out;
+}
+
+/** Response mẫu (item.response[]) → ví dụ Mock: code, header (bỏ header tắt), body. */
+function convertResponses(arr: Any): MockExample[] {
+  if (!Array.isArray(arr)) return [];
+  return arr.filter((r) => r && typeof r === "object").map((r, i) => ({
+    id: `pm${i}${Math.random().toString(36).slice(2, 7)}`,
+    name: String(r.name ?? r.status ?? `Example ${i + 1}`),
+    status: Number(r.code) || 200,
+    headers: kv(r.header).filter((h) => h.key && !h.disabled).map((h) => ({ name: h.key, value: h.value, on: true })),
+    body: typeof r.body === "string" ? r.body : "",
+  }));
 }
 
 /** Có phải file collection Postman không (để phân biệt với file JSON khác / file curl). */

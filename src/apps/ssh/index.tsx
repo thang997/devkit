@@ -567,10 +567,10 @@ function Sidebar() {
       {/* Hai tab riêng: HOSTS | TUNNELS (nhớ tab đang chọn). */}
       <div className="subtabs ssh-side-tabs">
         <button className={sideTab === "hosts" ? "on" : ""} onClick={() => pickSideTab("hosts")}>
-          <Monitor /><span className="ellipsis">Hosts</span>{hosts.length > 0 && <span className="badge">{hosts.length}</span>}
+          <Monitor /><span className="ellipsis">Hosts</span>
         </button>
         <button className={sideTab === "tunnels" ? "on" : ""} onClick={() => pickSideTab("tunnels")} title={tr("ssh.tunnelsRunningCount", { running: runningCount, total: tunnels.length })}>
-          <Waypoints /><span className="ellipsis">Tunnels</span>{tunnels.length > 0 && <span className={`badge ${runningCount ? "tun-badge-on" : ""}`}>{runningCount ? `${runningCount}/${tunnels.length}` : tunnels.length}</span>}
+          <Waypoints /><span className="ellipsis">Tunnels</span>
         </button>
       </div>
       {sideTab === "hosts" && (<>
@@ -1081,7 +1081,7 @@ function DockerModal({ cfg, base, onClose }: { cfg: ConnectCfg; base: ExecBase; 
           <button onClick={load} disabled={loading}><Swap on={loading} a={<><Spinner /> {tr("ssh.loading")}</>} b={<><RefreshCw /> {tr("ssh.refresh")}</>} /></button>
         </div>
         {loading && (
-          <Loading label={<>{tr("ssh.reading")} <span className="mono">docker ps</span>…</>} />
+          <Loading variant="wait" label={<>{tr("ssh.reading")} <span className="mono">docker ps</span>…</>} />
         )}
         {!loading && err && <div className="error-box pre">{err}</div>}
         {!loading && !err && list && list.length === 0 && (

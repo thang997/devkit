@@ -58,40 +58,72 @@ function atob(s) {
 }
 
 function __expect(actual) {
-  var fail = function (m) { throw new Error(m); };
+  var neg = false;
   var show = function (x) { try { return JSON.stringify(x); } catch (e) { return String(x); } };
   var deepEq = function (a, b) { return show(a) === show(b); };
+  // ok = điều kiện khi KHÔNG có .not; có .not thì đảo lại.
+  var check = function (ok, what) { if (ok === neg) throw new Error("expected " + show(actual) + (neg ? " not " : " ") + what); };
+  var typeOf = function (x) { return x === null ? "null" : Array.isArray(x) ? "array" : typeof x; };
+  var len = function () { return actual == null ? undefined : actual.length !== undefined ? actual.length : typeOf(actual) === "object" ? Object.keys(actual).length : undefined; };
   var api = {
-    equal: function (x) { if (actual !== x) fail("expected " + show(actual) + " to equal " + show(x)); return api; },
-    eql: function (x) { if (!deepEq(actual, x)) fail("expected " + show(actual) + " to deeply equal " + show(x)); return api; },
+    equal: function (x) { check(actual === x, "to equal " + show(x)); return chain; },
+    eql: function (x) { check(deepEq(actual, x), "to deeply equal " + show(x)); return chain; },
     include: function (x) {
-      var ok = typeof actual === "string" ? actual.indexOf(String(x)) >= 0 : Array.isArray(actual) ? actual.some(function (v) { return deepEq(v, x); }) : false;
-      if (!ok) fail("expected " + show(actual) + " to include " + show(x));
-      return api;
+      var ok = typeof actual === "string" ? actual.indexOf(String(x)) >= 0
+        : Array.isArray(actual) ? actual.some(function (v) { return deepEq(v, x); })
+        : actual && typeof x === "object" ? Object.keys(x).every(function (k) { return deepEq(actual[k], x[k]); }) : false;
+      check(ok, "to include " + show(x));
+      return chain;
     },
-    above: function (n) { if (!(Number(actual) > n)) fail("expected " + show(actual) + " to be above " + n); return api; },
-    below: function (n) { if (!(Number(actual) < n)) fail("expected " + show(actual) + " to be below " + n); return api; },
+    above: function (n) { check(Number(actual) > n, "to be above " + n); return chain; },
+    below: function (n) { check(Number(actual) < n, "to be below " + n); return chain; },
+    least: function (n) { check(Number(actual) >= n, "to be at least " + n); return chain; },
+    most: function (n) { check(Number(actual) <= n, "to be at most " + n); return chain; },
+    within: function (lo, hi) { check(Number(actual) >= lo && Number(actual) <= hi, "to be within " + lo + ".." + hi); return chain; },
     property: function (p, v) {
-      if (actual == null || !(p in Object(actual))) fail("expected object to have property " + p);
-      if (v !== undefined && !deepEq(actual[p], v)) fail("expected property " + p + " to be " + show(v));
-      return api;
+      var has = actual != null && p in Object(actual);
+      if (v === undefined) check(has, "to have property " + p);
+      else check(has && deepEq(actual[p], v), "to have property " + p + " = " + show(v));
+      return chain;
     },
+    lengthOf: function (n) { check(len() === n, "to have length " + n); return chain; },
+    match: function (re) { check(re.test(String(actual)), "to match " + re); return chain; },
+    oneOf: function (list) { check(list.some(function (v) { return deepEq(v, actual); }), "to be one of " + show(list)); return chain; },
+    keys: function () {
+      var ks = Array.isArray(arguments[0]) ? arguments[0] : Array.prototype.slice.call(arguments);
+      check(actual != null && ks.every(function (k) { return k in Object(actual); }), "to have keys " + show(ks));
+      return chain;
+    },
+    status: function (code) { check(actual && actual.code === code, "to have status " + code); return chain; },
   };
+  api.equals = api.eq = api.equal; api.eqls = api.eql; api.includes = api.contain = api.contains = api.include;
+  api.gt = api.greaterThan = api.above; api.lt = api.lessThan = api.below; api.gte = api.least; api.lte = api.most;
+  api.length = api.lengthOf; api.matches = api.match; api.key = api.keys;
   var flags = {
-    ok: function () { if (!actual) fail("expected " + show(actual) + " to be truthy"); },
-    true: function () { if (actual !== true) fail("expected " + show(actual) + " to be true"); },
-    false: function () { if (actual !== false) fail("expected " + show(actual) + " to be false"); },
-    null: function () { if (actual !== null) fail("expected " + show(actual) + " to be null"); },
-    undefined: function () { if (actual !== undefined) fail("expected " + show(actual) + " to be undefined"); },
+    ok: function () { check(!!actual, "to be truthy"); },
+    true: function () { check(actual === true, "to be true"); },
+    false: function () { check(actual === false, "to be false"); },
+    null: function () { check(actual === null, "to be null"); },
+    undefined: function () { check(actual === undefined, "to be undefined"); },
+    exist: function () { check(actual != null, "to exist"); },
+    empty: function () { check(len() === 0, "to be empty"); },
+    NaN: function () { check(actual !== actual, "to be NaN"); },
   };
-  // Chuỗi ngữ pháp kiểu chai: pm.expect(x).to.be.equal(1), .to.have.property('a'), .to.be.ok…
-  var chain = {};
-  Object.keys(api).forEach(function (k) { chain[k] = api[k]; });
-  ["to", "be", "been", "is", "that", "which", "and", "has", "have", "with", "at", "of", "same", "a", "an", "deep"].forEach(function (w) {
-    Object.defineProperty(chain, w, { get: function () { return chain; } });
-  });
-  Object.keys(flags).forEach(function (k) {
-    Object.defineProperty(chain, k, { get: function () { flags[k](); return chain; } });
+  var words = ["to", "be", "been", "is", "that", "which", "and", "has", "have", "with", "at", "of", "same", "deep", "does", "still", "also"];
+  // Gắn ngữ pháp chai lên một đối tượng (dùng cho chain và cho hàm a/an — vừa gọi được .a("string") vừa đi tiếp .an.instanceof…).
+  var decorate = function (o) {
+    // defineProperty: hàm a/an có sẵn length/name chỉ đọc — gán thường sẽ lỗi.
+    Object.keys(api).forEach(function (k) { Object.defineProperty(o, k, { value: api[k], configurable: true, writable: true }); });
+    words.forEach(function (w) { Object.defineProperty(o, w, { get: function () { return chain; } }); });
+    Object.keys(flags).forEach(function (k) { Object.defineProperty(o, k, { get: function () { flags[k](); return chain; } }); });
+    Object.defineProperty(o, "not", { get: function () { neg = !neg; return chain; } });
+    return o;
+  };
+  var chain = decorate({});
+  ["a", "an"].forEach(function (w) {
+    Object.defineProperty(chain, w, { get: function () {
+      return decorate(function (type) { check(typeOf(actual) === String(type).toLowerCase(), "to be " + (/^[aeiou]/i.test(type) ? "an " : "a ") + type); return chain; });
+    } });
   });
   return chain;
 }

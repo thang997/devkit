@@ -94,7 +94,9 @@
 
 .empty-repo { text-align: left; display: flex; padding: 7px 12px; }
 
-.empty-repo.hi { border-color: var(--accent); background: var(--bg-2); }
+/* Mục đang chọn bằng phím / rê chuột: chỉ đổi nền như nút hover, KHÔNG viền xanh. */
+.empty-repo.hi { background: var(--line); }
+:root[data-theme="light"] .empty-repo.hi { background: var(--float-hover); }
 
 .git-empty .empty-repo-search { position: relative; width: min(420px, 80vw); margin-top: 4px; }
 

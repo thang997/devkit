@@ -17,7 +17,7 @@ import { Modal } from "../../shell/Modal";
 import { confirmDialog, dismissConfirm } from "../../shell/confirm";
 import { Splitter, useSplitSize } from "../../shell/Resizable";
 import { tokenizeSql } from "./sqlHighlight";
-import { Loading, Spinner } from "../../shell/Loading";
+import { Loading, Progress, Skeleton, Spinner } from "../../shell/Loading";
 import { DRIVERS, describe, newConn, sessionPasswords, useConns, type Conn, type Driver } from "./connections";
 import { addDbFolder, removeDbFolder, renameDbFolder, toggleDbFolder, useDbFolders } from "./folders";
 import { removeQuery, renameQuery, saveQuery, useSavedQueries } from "./queries";
@@ -995,8 +995,10 @@ const NO_RESULTS: QueryOut[] = [];
 
 /** Kết quả của MỘT tab query (memo): lỗi, khung ExecLog cho câu không trả bảng, lưới cho câu trả bảng. Tab ẩn vẫn
  *  giữ trong DOM (`.off` = content-visibility: hidden) để quay lại còn nguyên trang / ô sửa / vị trí cuộn. */
-const QueryResults = memo(function QueryResults({ hidden, results, error, editor, pager }: {
+const QueryResults = memo(function QueryResults({ hidden, results, error, editor, pager, running }: {
   hidden: boolean; results: QueryOut[]; error: string; editor: GridEditor; pager: GridPager;
+  /** Query của tab này đang chạy → vạch chạy 2px trên đầu vùng kết quả (kết quả cũ giữ nguyên, không nhảy bố cục). */
+  running?: boolean;
 }) {
   const tr = useT();
   /** Tách kết quả: câu không trả bảng → ExecLog, câu trả bảng → lưới (giữ tham chiếu để ExecLog memo không vẽ lại). */
@@ -1007,7 +1009,8 @@ const QueryResults = memo(function QueryResults({ hidden, results, error, editor
     return { msgs: all.filter((x) => !isGrid(x.o)), grids: all.filter((x) => isGrid(x.o)) };
   }, [results]);
   return (
-    <div className={`db-qres${hidden ? " off" : ""}`} aria-hidden={hidden || undefined}>
+    <div className={`db-qres${hidden ? " off" : ""}`} aria-hidden={hidden || undefined} aria-busy={running || undefined}>
+      {running && <div className="busy-bar db-run-bar" aria-hidden><div /></div>}
       {error && <div className="error-box">{error}</div>}
       {!results.length ? (
         !error && <ResultGrid out={null} />
@@ -1204,7 +1207,7 @@ const DbTree = memo(function DbTree({ width, driver, singleDb, dbs, opened, expa
         {singleDb ? (
           // Đã chỉ đích danh db trong cấu hình → hiện nhóm (Tables/Views/…), không có node database.
           loadingDbs.has(singleDb) && !tablesByDb[singleDb]
-            ? <Loading variant="row" />
+            ? <Skeleton kind="tree" rows={6} />
             : dbChildren(singleDb, 8)
         ) : (
           <>
@@ -2210,7 +2213,7 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
     // Nền: màn hình chờ (spinner). Khi cần mật khẩu thì hiện MODAL nhập đè lên trên.
     const connectingScreen = (
       <div className="view">
-        <Loading label={<><div>{tr("db.connectingTo")} <b>{conn.name}</b>…</div><div className="muted small">{DRIVERS[conn.driver].name} · {describe(conn)}</div></>} />
+        <Loading variant="wait" label={<><div>{tr("db.connectingTo")} <b>{conn.name}</b>…</div><div className="muted small">{DRIVERS[conn.driver].name} · {describe(conn)}</div></>} />
       </div>
     );
     if (!connecting && !needPw && offline) return (
@@ -2375,7 +2378,7 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
         {dumpProgress && (
           <div className="toolbar">
             <span className="db-progress" title={dumpProgress.table}>
-              <span className="update-bar"><span style={{ width: `${(dumpProgress.done / Math.max(1, dumpProgress.total)) * 100}%` }} /></span>
+              <Progress value={dumpProgress.done / Math.max(1, dumpProgress.total)} />
               {tr("db.dumpProgress", { db: dumpProgress.db, done: dumpProgress.done, total: dumpProgress.total, table: dumpProgress.table })}
             </span>
           </div>
@@ -2402,6 +2405,7 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
               error={qres[x.id]?.error ?? ""}
               editor={editorFor(x.id)}
               pager={gridPager}
+              running={runningTab === x.id}
             />
           ))}
         </div>
@@ -3471,7 +3475,7 @@ const TableInfoPanel = memo(function TableInfoPanel({ conn, dbId, table, api, on
       </div>
       {err && <div className="error-box small">{err}</div>}
       {!rows ? (
-        <Loading variant="row" />
+        <Skeleton kind="grid" rows={8} cols={2} />
       ) : (
         <dl className="db-table-info-list">
           {rows.map(([k, v]) => (
@@ -3834,7 +3838,7 @@ function TableStructModal({ conn, dbId, table, tables, onClose, onChanged, getDd
         {err && <div className="error-box pre">{err}</div>}
         <div className="struct-body">
           {tab === "columns" ? (
-            !cols ? <Loading /> : (
+            !cols ? <Skeleton kind="grid" rows={8} cols={4} /> : (
               <div className="grid-wrap">
                 <table className="grid mono">
                   <thead><tr><th>#</th><th>{tr("db.column")}</th><th>{tr("db.type2")}</th><th>Null</th><th>Key</th><th>Default</th>{d === "mysql" && <th>Comment</th>}{d !== "cassandra" && <th />}</tr></thead>
@@ -3914,9 +3918,9 @@ function TableStructModal({ conn, dbId, table, tables, onClose, onChanged, getDd
               </div>
             )
           ) : tab === "ddl" ? (
-            cur === undefined ? <Loading /> : <pre className="io mono struct-ddl">{String(cur)}</pre>
+            cur === undefined ? <Skeleton kind="text" rows={10} /> : <pre className="io mono struct-ddl">{String(cur)}</pre>
           ) : cur === undefined ? (
-            err ? null : <Loading />
+            err ? null : <Skeleton kind="text" rows={10} />
           ) : (cur as MiniData).rows.length === 0 && !(tab === "indexes" && newIdx.length) && !(tab === "fks" && newFks.length) ? (
             <div className="empty">{tr("db.structNone")}</div>
           ) : (
@@ -4857,7 +4861,7 @@ function StructSyncModal({ current, conns, onClose, onReloadSession }: {
 
         {progress && (
           <div className="sync-progress">
-            <div className="update-bar"><div style={{ width: progress.total ? `${Math.min(100, (progress.done / progress.total) * 100)}%` : "30%" }} /></div>
+            <Progress value={progress.total ? progress.done / progress.total : null} />
             <div className="muted small ellipsis" title={progress.label}>
               {progress.total ? `${progress.done}/${progress.total} · ` : ""}{progress.label}
             </div>

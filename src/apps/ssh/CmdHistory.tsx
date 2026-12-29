@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy, History, Layers, Pencil, RefreshCw, Server, StickyNote, Trash2, X } from "lucide-react";
 import { Modal } from "../../shell/Modal";
-import { Loading } from "../../shell/Loading";
+import { Skeleton } from "../../shell/Loading";
 import { copyText } from "../../shell/clipboard";
 import { confirmDialog } from "../../shell/confirm";
 import { listNav, rowKey } from "../../shell/listNav";
@@ -135,7 +135,7 @@ export function CmdHistoryModal({ hostKey, title, cfg, allowServer, onClose }: {
         {src === "server" && serverErr && <div className="error-box">{serverErr}</div>}
         {src === "server" && server?.some((r) => !r.ts) && <div className="muted small cmdh-srvnote">{tr("ssh.cmdHistServerNoTime")}</div>}
         <div className="cmdh-list" role="listbox" onKeyDown={(e) => listNav(e, { row: ".cmdh-row" })}>
-          {src === "server" && serverBusy && !server ? <Loading /> : rows.length === 0 ? (
+          {src === "server" && serverBusy && !server ? <Skeleton rows={8} /> : rows.length === 0 ? (
             <div className="muted small pad">
               {q || onlyNoted ? tr("ssh.cmdHistNoMatch") : src === "app" ? tr("ssh.cmdHistEmpty") : tr("ssh.cmdHistServerEmpty")}
             </div>

@@ -1,6 +1,6 @@
 [package]
 name = "devstation"
-version = "0.9.9"
+version = "0.9.10"
 edition = "2021"
 license = "LicenseRef-Proprietary"
 publish = false
@@ -21,7 +21,7 @@ futures-util = "0.3"
 aes = "0.8"
 cbc = "0.1"
 # App Git: gọi git.exe bất đồng bộ, stream output.
-tokio = { version = "1", features = ["process", "io-util", "macros", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", features = ["process", "io-util", "macros", "rt-multi-thread", "sync", "time", "net"] }
 # App Redis: client async, TLS qua rustls (không cần OpenSSL).
 redis = { version = "0.27", features = ["tokio-comp", "tokio-rustls-comp", "connection-manager"] }
 # App Database — Cassandra/ScyllaDB (CQL): sqlx không hỗ trợ nên dùng driver riêng (Rust thuần, không OpenSSL).
@@ -29,6 +29,13 @@ scylla = "0.13"
 # App HTTP: client gửi request thật phía Rust (không dính CORS). rustls để khỏi phụ thuộc OpenSSL;
 # gzip/brotli/deflate để tự giải nén khi server nén (curl --compressed).
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "brotli", "deflate"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+webpki-roots = "1"
+# App HTTP — Mock server (mock.rs): server HTTP/1.1 nhỏ. hyper đã có sẵn trong cây phụ thuộc (reqwest) → chỉ bật thêm phần server. MIT.
+hyper = { version = "1", features = ["server", "client", "http1", "http2"] }
+hyper-util = { version = "0.1", features = ["tokio", "client-legacy", "http2"] }
+http-body-util = "0.1"
 # App SSH: chạy ssh.exe của hệ thống trong ConPTY (terminal thật) + tunnel bằng ssh -L/-R/-D.
 # Dùng lại key/known_hosts/config của máy — không tự cài đặt SSH riêng.
 portable-pty = "0.8"
@@ -66,6 +73,18 @@ tauri-plugin-global-shortcut = "2"
 mp4 = "0.14"
 # MCP server: token ngẫu nhiên (mcp.rs). MIT/Apache.
 getrandom = "0.2"
+# App HTTP — hàng đợi tin nhắn (mq.rs): RabbitMQ (MIT), NATS (Apache-2.0), Kafka Rust thuần (MIT/Apache) — đều rustls + ring.
+amqprs = { version = "2", features = ["tls", "urispec"] }
+async-nats = { version = "0.53", default-features = false, features = ["ring"] }
+rskafka = { version = "0.6", default-features = false, features = ["transport-tls", "compression-gzip", "compression-lz4", "compression-snappy"] }
+# gRPC (app HTTP): gọi động theo .proto (protox) hoặc server reflection — không sinh mã. tonic chỉ phần client/codec, chuyển tải qua hyper (h2) + rustls ring.
+tonic = { version = "0.14", default-features = false, features = ["codegen"] }
+tonic-reflection = { version = "0.14", default-features = false }
+prost = "0.14"
+prost-types = "0.14"
+prost-reflect = { version = "0.16", features = ["serde"] }
+protox = "0.10"
+hyper-rustls = { version = "0.27", default-features = false, features = ["http2", "tls12"] }
 
 # Sẽ thêm theo từng giai đoạn:
 #   rusqlite (lưu workspace/history),
@@ -99,6 +118,8 @@ lto = true
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+# Test gRPC: máy chủ reflection cục bộ (chỉ khi build test).
+tonic-reflection = { version = "0.14", features = ["server"] }
 
 # Crate chính: debug chỉ giữ số dòng (backtrace / panic vẫn chỉ đúng chỗ, mất xem biến trong debugger).
 # Đo: sửa một file .rs rồi cargo build: 37s → 11–15s (thông tin debug đầy đủ làm file PDB ~270 MB, link rất chậm).

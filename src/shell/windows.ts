@@ -2,6 +2,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import type { AppId } from "../apps/types";
 import { runQuitGuards, useWorkbench } from "../store/workbench";
 import { t, type TKey } from "../store/lang";
+import { getThemePref } from "../store/theme";
 
 /**
  * Mỗi app một CỬA SỔ Windows riêng (kiểu "New Window" của VS Code) → chuyển qua lại bằng Alt+Tab.
@@ -160,8 +161,10 @@ export async function launchApp(id: AppId): Promise<string | null> {
     minWidth: 960,
     minHeight: 600,
     center: true,
-    theme: (document.documentElement.dataset.theme === "light" ? "light" : "dark"),
-    backgroundColor: document.documentElement.dataset.theme === "light" ? "#f4f5f7" : "#0d1117",
+    // "Theo hệ thống": KHÔNG ép theme native (ép thì WebView2 báo prefers-color-scheme theo giá trị ép, không theo Windows).
+    theme: getThemePref() === "system" ? undefined : (document.documentElement.dataset.theme === "light" ? "light" : "dark"),
+    backgroundColor: document.documentElement.dataset.theme === "light" ? "#f8f8f9" : "#0d1117",
+    transparent: true, // hiệu ứng kính (store/glass.ts); tắt kính thì nền vẫn tô đặc bằng backgroundColor
     dragDropEnabled: false,
   });
   w.once("tauri://error", (e) => {

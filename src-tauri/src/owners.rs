@@ -26,6 +26,12 @@ pub enum Kind {
     Stt,
     /// Cửa sổ "Bắt video" (sniff-*) mở từ cửa sổ này (đóng cửa sổ app → đóng theo).
     Sniff,
+    /// Kết nối WebSocket của app HTTP (đóng cửa sổ → đóng kết nối).
+    Ws,
+    /// Lượt nghe RabbitMQ / NATS / Kafka của app HTTP (đóng cửa sổ → dừng).
+    Mq,
+    /// Lượt gọi gRPC (đóng cửa sổ → huỷ).
+    Grpc,
 }
 
 #[derive(Default)]
@@ -89,6 +95,9 @@ pub fn cleanup(app: &AppHandle, label: &str) {
                 Kind::Media => crate::media::media_cancel(id),
                 Kind::Stt => crate::stt::stt_cancel(id),
                 Kind::Sniff => crate::sniff::sniff_close(app.clone(), id),
+                Kind::Ws => crate::ws::ws_close(id),
+                Kind::Mq => crate::mq::mq_unsubscribe(id),
+                Kind::Grpc => crate::grpc::grpc_cancel(id),
             }
         }
     });

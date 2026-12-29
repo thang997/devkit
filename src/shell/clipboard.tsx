@@ -24,11 +24,17 @@ function preview(s: string): string {
   return one.length > 60 ? `${one.slice(0, 57)}…` : one;
 }
 
-/** Copy vào clipboard + hiện thông báo "Đã copy" (hoặc lỗi). Dùng cho MỌI nút/menu Copy. */
-export async function copyText(text: string): Promise<boolean> {
+/** Che bí mật trong đoạn xem trước: giữ 4 ký tự đầu + 4 cuối (chuỗi ngắn thì che hết). */
+function masked(s: string): string {
+  const v = s.trim();
+  return v.length >= 16 ? `${v.slice(0, 4)}…${v.slice(-4)}` : "•".repeat(8);
+}
+
+/** Copy vào clipboard + hiện thông báo "Đã copy" (hoặc lỗi). Dùng cho MỌI nút/menu Copy. `secret` = không hiện nguyên văn (key, mật khẩu). */
+export async function copyText(text: string, opts?: { secret?: boolean }): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
-    show(true, preview(text));
+    show(true, opts?.secret ? masked(text) : preview(text));
     return true;
   } catch {
     show(false, "");

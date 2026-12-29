@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { Shell } from "./shell/Shell";
 import { initTheme } from "./store/theme";
+import { initGlass } from "./store/glass";
 import { loadLang } from "./store/lang";
 import { useWorkbench } from "./store/workbench";
 import { unregisterOnClose, windowAppParam } from "./shell/windows";
@@ -14,6 +15,7 @@ if (isMcpHost) void import("./mcp/host").then((m) => m.startMcpHost());
 
 if (!isMcpHost) {
 initTheme();
+initGlass();
 unregisterOnClose();
 
 // Thả file ra ngoài vùng nhận (vd. sidebar HTTP) → chặn WebView mở/điều hướng tới file thay cho app.

@@ -8,6 +8,10 @@ mod aikeys;
 mod db;
 mod git;
 mod http;
+mod ws;
+mod mq;
+mod grpc;
+mod mock;
 mod media;
 mod sniff;
 mod hlsdl;
@@ -41,6 +45,20 @@ fn app_info() -> serde_json::Value {
         "name": "Dev Kit",
         "version": env!("CARGO_PKG_VERSION"),
     })
+}
+
+/// Thư mục dữ liệu của app (`%LOCALAPPDATA%/DevStation`) — Settings → About hiện đường dẫn.
+#[tauri::command]
+fn app_data_dir() -> String {
+    pdf::data_dir().to_string_lossy().into_owned()
+}
+
+/// Mở thư mục dữ liệu trong Explorer / Finder / trình quản lý file (Settings → About).
+#[tauri::command]
+fn app_open_data_dir() -> Result<(), String> {
+    let d = pdf::data_dir();
+    let _ = std::fs::create_dir_all(&d);
+    git::git_reveal(d.to_string_lossy().into_owned(), None)
 }
 
 /// Ghi nội dung text ra file (dùng cho "Dump SQL" sau khi người dùng chọn đường dẫn).
@@ -127,9 +145,12 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            app_data_dir,
+            app_open_data_dir,
             aikeys::ai_key_save,
             aikeys::ai_key_has,
             aikeys::ai_key_forget,
+            aikeys::ai_key_reveal,
             aikeys::ai_key_test,
             aikeys::ai_translate,
             stt::stt_status,
@@ -236,6 +257,22 @@ fn main() {
             git::git_sign_out,
             http::http_send,
             http::http_cancel,
+            ws::ws_connect,
+            mq::mq_publish,
+            mq::mq_topics,
+            mq::mq_subscribe,
+            mq::mq_unsubscribe,
+            grpc::grpc_describe,
+            grpc::grpc_call,
+            grpc::grpc_cancel,
+            ws::ws_send,
+            ws::ws_close,
+            mock::mock_start,
+            mock::mock_update,
+            mock::mock_stop,
+            mock::mock_list,
+            mock::mock_log,
+            mock::mock_clear_log,
             http::http_read_file,
             http::http_read_dir,
             ssh::ssh_connect,

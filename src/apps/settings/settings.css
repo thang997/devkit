@@ -42,3 +42,58 @@
 .set-mcp-port { width: 90px; }
 .set-mcp-token { display: inline-block; flex: none; box-sizing: content-box; width: 48ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 3px 8px; background: var(--bg-1); border: 1px solid var(--line); border-radius: 3px; font-size: 12px; }
 .set-mcp-code { margin: 0; padding: 8px 10px; background: var(--bg-1); border: 1px solid var(--line); font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+
+/* ── Nhóm cài đặt kiểu thẻ (mục Chung): tiêu đề nhỏ + thẻ, mỗi dòng = icon · tên + mô tả · điều khiển bên phải ── */
+.set-group { display: flex; flex-direction: column; gap: 6px; }
+.set-group-title { margin: 6px 0 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+.set-card { border: 1px solid var(--line); background: var(--bg-2); }
+:root[data-theme="light"] .set-card { background: var(--bg-1); }
+.set-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 12px; row-gap: 10px; align-items: center; padding: 12px 16px; }
+.set-row + .set-row { border-top: 1px solid var(--line-muted); }
+.set-row-ic { color: var(--muted); display: inline-flex; align-self: start; padding-top: 2px; }
+.set-row-title { font-weight: 500; }
+.set-row-desc { margin-top: 2px; font-size: 12px; color: var(--muted); }
+.set-row-ctl { justify-self: end; }
+.set-row-body { grid-column: 2 / -1; display: flex; flex-direction: column; gap: 8px; }
+
+/* Thẻ chọn theme có ảnh thu nhỏ. Đang chọn = dải tên tô ĐẶC màu nhấn + chữ trắng + ✓ (nền --sel nhạt quá, khó thấy;
+   vẫn không dùng viền xanh). Màu trong ảnh là màu CỐ ĐỊNH của theme đó. */
+.theme-cards { display: flex; gap: 10px; flex-wrap: wrap; }
+.theme-card { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 0; width: 128px; overflow: hidden; color: var(--muted); font-weight: 400; }
+.theme-card.on { color: var(--fg); }
+.theme-card-label { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 5px 0 6px; font-size: 12px; }
+.theme-card.on .theme-card-label { background: var(--primary); color: #fff; font-weight: 600; }
+.theme-card-label svg.lucide { width: 13px; height: 13px; }
+.theme-prev { display: flex; height: 70px; border-bottom: 1px solid var(--line); }
+.tp-side { flex: 0 0 30%; display: flex; flex-direction: column; gap: 4px; padding: 8px 6px; }
+.tp-main { flex: 1; display: flex; flex-direction: column; gap: 5px; padding: 8px; position: relative; }
+.theme-prev i { display: block; height: 3px; border-radius: 2px; }
+.tp-side i:nth-child(1) { width: 80%; } .tp-side i:nth-child(2) { width: 60%; } .tp-side i:nth-child(3) { width: 70%; }
+.tp-main i:nth-child(1) { width: 85%; height: 7px; } .tp-main i:nth-child(2) { width: 60%; } .tp-main i:nth-child(3) { width: 45%; }
+.tp-main b { position: absolute; right: 8px; bottom: 8px; width: 18px; height: 8px; border-radius: 3px; background: var(--primary); }
+.tp-light .tp-side { background: #f0f0f2; } .tp-light .tp-main { background: #f8f8f9; } .tp-light i { background: #c9c9cf; }
+.tp-dark .tp-side { background: #161b22; } .tp-dark .tp-main { background: #0d1117; } .tp-dark i { background: #3d444d; }
+.tp-system { position: relative; display: block; }
+.tp-system .theme-prev + .theme-prev { position: absolute; inset: 0; clip-path: inset(0 0 0 50%); }
+
+/* Ô màu nhấn: tròn (công tắc nhỏ), đang chọn = vòng màu chữ quanh ô + dấu ✓ (không viền xanh). */
+.accent-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.accent-dot { width: 24px; height: 24px; padding: 0; border: none; border-radius: 50%; color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+.accent-dot:hover { border: none; filter: brightness(1.1); }
+.accent-dot.on { box-shadow: 0 0 0 2px var(--bg-1), 0 0 0 4px var(--fg); }
+.accent-dot svg.lucide { width: 13px; height: 13px; }
+
+/* Giới thiệu (About): logo + tên + mô tả + phiên bản, rồi các nhóm thẻ như mục Chung. */
+.about-head { display: flex; gap: 16px; align-items: flex-start; padding: 4px 0 6px; }
+.about-logo { width: 56px; height: 56px; flex: none; }
+.about-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.about-name { font-size: 18px; font-weight: 600; }
+.about-info .toolbar { margin-top: 6px; }
+.about-ok { color: var(--ok); }
+
+/* Màu nhấn tuỳ chỉnh: ô tròn cầu vồng (chưa chọn) / màu đã chọn, rồi ô chọn màu + mã hex. */
+.accent-row { align-items: center; }
+.accent-custom { background: conic-gradient(#e5534b, #d29922, #57ab5a, #39c5cf, #539bf5, #b083f0, #e5534b); }
+.accent-custom-edit { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; }
+.accent-picker { width: 28px; height: 24px; padding: 0 2px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg-1); cursor: pointer; }
+.accent-hex { width: 9ch; padding: 3px 6px; font-size: 12px; }

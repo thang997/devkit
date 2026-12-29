@@ -38,6 +38,7 @@
 /* Kết quả theo tab query: chồng lên nhau, tab ẩn content-visibility (giữ trạng thái, không tính layout lại). */
 .db-qres-stack { position: relative; flex: 1; min-height: 0; }
 .db-qres { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.db-run-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 3; }
 .db-qres.off { content-visibility: hidden; visibility: hidden; pointer-events: none; }
 
 /* ── App Database ────────────────────────────── */
@@ -75,7 +76,7 @@
 /* Popup gợi ý SQL (tên bảng/cột/database/từ khoá) — định vị theo con trỏ. */
 .sql-sug {
   position: fixed; z-index: 200; min-width: 200px; max-width: 280px; max-height: 250px; overflow: auto;
-  background: var(--bg-2); border: 1px solid var(--line); border-radius: 0; padding: 4px;
+  background: var(--float-bg); border: 1px solid var(--float-line); border-radius: 0; padding: 4px;
   box-shadow: var(--shadow-float);
 }
 
@@ -206,7 +207,7 @@
 
 .er-search .side-search { width: 100%; }
 
-.er-sug { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; background: var(--bg-2); border: 1px solid var(--line); max-height: 260px; overflow: auto; }
+.er-sug { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; background: var(--float-bg); border: 1px solid var(--float-line); max-height: 260px; overflow: auto; }
 
 .er-sug-item { padding: 4px 8px; cursor: pointer; }
 

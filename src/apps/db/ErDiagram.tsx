@@ -520,7 +520,7 @@ export function ErDiagram({ dbId, connKey, db, focus: focusTable, onClose, onOpe
 
         <div ref={wrapRef} className="er-canvas" onMouseDown={startPan} onClick={(e) => { if (lastMoved.current > 4) return; if (e.target === e.currentTarget || (e.target as Element).tagName === "svg") setSel(null); }}>
           {err ? <div className="error-box pre">{err}</div>
-            : !tables ? <Loading label={tr("db.erLoading")} />
+            : !tables ? <Loading variant="wait" label={tr("db.erLoading")} />
             : !visible.length ? <div className="sftp-center">{tr("db.erNoTables")}</div>
             : (
               <svg width="100%" height="100%" fontFamily="Consolas, Menlo, 'DejaVu Sans Mono', monospace" fontSize="12" textRendering="optimizeSpeed" shapeRendering="optimizeSpeed">

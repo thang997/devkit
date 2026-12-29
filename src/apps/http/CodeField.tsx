@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, type RefObject } from "react";
-import { EditorState, RangeSet, StateEffect, StateField, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, RangeSet, StateEffect, StateField, type Extension } from "@codemirror/state";
 import {
   Decoration, EditorView, GutterMarker, ViewPlugin, drawSelection, gutterLineClass, highlightActiveLine, highlightActiveLineGutter,
   hoverTooltip, keymap, lineNumbers, placeholder as cmPlaceholder, type DecorationSet, type ViewUpdate,
@@ -11,6 +11,8 @@ import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { forceLinting, linter, setDiagnosticsEffect, type Diagnostic } from "@codemirror/lint";
 import { json } from "@codemirror/lang-json";
 import { javascript } from "@codemirror/lang-javascript";
+import { xml } from "@codemirror/lang-xml";
+import type { GraphQLSchema } from "graphql";
 import { t } from "../../store/lang";
 import { cmHighlight, cmTheme } from "./cmTheme";
 import { VarsCtx, type VarLookup } from "./VarField";
@@ -108,10 +110,19 @@ const errLines = StateField.define<RangeSet<GutterMarker>>({
  * giá trị (tra qua `VarsCtx` như VarField), gạch đỏ chỗ lỗi (`check` trả CodeIssue), Ctrl+F tìm trong ô. Không kiểm chính tả.
  * `recheck` đổi → chạy lại `check` (vd. máy script vừa nạp xong). Ctrl+Enter do TabView bắt (gửi request).
  */
-export function CodeField({ value, onChange, lang, placeholder, check, recheck, apiRef, className }: {
+export type CodeLang = "json" | "js" | "xml" | "graphql" | "text";
+
+/** Ngôn ngữ dựng sẵn; GraphQL (gói graphql + cm6-graphql) nạp lười khi có ô GraphQL đầu tiên. */
+function baseLang(lang: CodeLang): Extension {
+  return lang === "json" ? json() : lang === "js" ? javascript() : lang === "xml" ? xml() : [];
+}
+
+export function CodeField({ value, onChange, lang, placeholder, check, recheck, apiRef, className, schema }: {
   value: string;
   onChange: (v: string) => void;
-  lang: "json" | "js";
+  lang: CodeLang;
+  /** GraphQL: schema để gợi ý / kiểm lỗi (lấy bằng introspection). */
+  schema?: GraphQLSchema | null;
   placeholder?: string;
   check?: (text: string) => CodeIssue | null;
   recheck?: unknown;
@@ -127,13 +138,16 @@ export function CodeField({ value, onChange, lang, placeholder, check, recheck, 
   changeRef.current = onChange;
   const checkRef = useRef(check);
   checkRef.current = check;
+  const langComp = useRef(new Compartment());
+  const schemaRef = useRef(schema);
+  schemaRef.current = schema;
 
   useEffect(() => {
     const exts: Extension[] = [
       lineNumbers(), foldGutter(), highlightActiveLineGutter(), history(), drawSelection(), highlightActiveLine(),
       indentOnInput(), bracketMatching(), closeBrackets(), highlightSelectionMatches(), search({ top: true }),
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, indentWithTab]),
-      lang === "json" ? json() : javascript(),
+      langComp.current.of(baseLang(lang)),
       cmTheme, cmHighlight,
       EditorView.contentAttributes.of({ spellcheck: "false", autocorrect: "off", autocapitalize: "off" }),
       varsHighlight(lookupRef), varsHover(lookupRef),
@@ -147,6 +161,11 @@ export function CodeField({ value, onChange, lang, placeholder, check, recheck, 
     if (placeholder) exts.push(cmPlaceholder(placeholder));
     const v = new EditorView({ state: EditorState.create({ doc: value, extensions: exts }), parent: host.current! });
     view.current = v;
+    if (lang === "graphql") {
+      void import("cm6-graphql").then((m) => {
+        if (view.current === v) v.dispatch({ effects: langComp.current.reconfigure(m.graphql(schemaRef.current ?? undefined)) });
+      });
+    }
     return () => { v.destroy(); view.current = null; };
     // Dựng một lần theo ngôn ngữ; value/placeholder đổi sau đó đi qua effect bên dưới.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -157,6 +176,13 @@ export function CodeField({ value, onChange, lang, placeholder, check, recheck, 
     const v = view.current;
     if (v && v.state.doc.toString() !== value) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value } });
   }, [value]);
+
+  // Schema GraphQL đổi (vừa lấy xong) → gợi ý / kiểm lỗi theo schema mới.
+  useEffect(() => {
+    if (lang !== "graphql" || !view.current) return;
+    const v = view.current;
+    void import("cm6-graphql").then((m) => { if (view.current === v) m.updateSchema(v, schema ?? undefined); });
+  }, [schema, lang]);
 
   // Bảng biến đổi → tô màu lại.
   useEffect(() => { view.current?.dispatch({ effects: refreshVars.of(null) }); }, [lookup]);

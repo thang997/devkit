@@ -51,6 +51,8 @@ function load(): EnvState {
 
 let state: EnvState = load();
 const subs = new Set<() => void>();
+// Cửa sổ khác vừa ghi (vd. Runner chạy từ MCP lưu biến vào environment) → nạp lại.
+if (typeof window !== "undefined") window.addEventListener("storage", (e) => { if (e.key === KEY) { state = load(); subs.forEach((f) => f()); } });
 
 function commit(next: EnvState) {
   state = next;

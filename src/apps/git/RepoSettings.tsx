@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Check, Copy, ExternalLink, FolderGit2, FolderOpen, GitBranch, Globe, Pencil, Plus, RefreshCw, Settings, Trash2, User, X } from "lucide-react";
 import { Modal } from "../../shell/Modal";
-import { Loading } from "../../shell/Loading";
+import { Skeleton } from "../../shell/Loading";
 import { copyText } from "../../shell/clipboard";
 import { confirmDialog } from "../../shell/confirm";
 import { useT } from "../../store/lang";
@@ -83,7 +83,7 @@ function RepoSettings({ path }: { path: string }) {
   if (!info) {
     return error
       ? <div className="error-box pre">{error}</div>
-      : <Loading />;
+      : <Skeleton kind="text" rows={10} />;
   }
 
   return (

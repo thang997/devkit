@@ -100,7 +100,7 @@
 
 .pdf-thumb:hover { background: var(--bg-3); border-color: transparent; }
 
-.pdf-thumb.on { border-color: var(--primary); background: var(--sel); color: var(--fg); }
+.pdf-thumb.on { background: var(--sel); color: var(--fg); }
 
 .pdf-outline-row { font-size: 12.5px; }
 

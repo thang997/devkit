@@ -41,6 +41,8 @@ export interface HttpResp {
   bodyBytes: number;
   timeMs: number;
   truncated: boolean;
+  /** Kết quả gRPC (không có = HTTP): mã + tên trạng thái gRPC thay cho mã HTTP. */
+  grpc?: { code: number; name: string };
 }
 
 const needApp = new Error(t("http.needApp"));
@@ -58,6 +60,11 @@ export function httpErrText(msg: string): string {
   const m = /^__TIMEOUT__:(\d+)/.exec(msg);
   if (m) return Number(m[1]) > 0 ? t("http.timedOut", { s: m[1] }) : t("http.timedOutNoLimit");
   if (msg === "__CANCELLED__") return t("http.cancelled");
+  // gRPC (src-tauri/src/grpc.rs)
+  if (msg === "__NO_REFLECTION__") return t("http.grpcNoReflection");
+  if (msg === "__REFLECTION_EMPTY__") return t("http.grpcReflectionEmpty");
+  const g = /^__(BAD_JSON|NO_METHOD)__:([\s\S]*)/.exec(msg);
+  if (g) return t(g[1] === "BAD_JSON" ? "http.grpcBadJson" : "http.grpcNoMethod", { detail: g[2] });
   return msg;
 }
 

@@ -3,7 +3,7 @@ import { BadgeCheck, ChevronDown, ChevronRight, CircleCheck, CircleX, Copy, Down
 import { Modal } from "../../shell/Modal";
 import { confirmDialog } from "../../shell/confirm";
 import { copyText } from "../../shell/clipboard";
-import { Loading } from "../../shell/Loading";
+import { Loading, Skeleton } from "../../shell/Loading";
 import { useWorkbench } from "../../store/workbench";
 import { useT, t, type TKey } from "../../store/lang";
 import { pdfApi, type CertOut, type SigOut, type SigStatus, type VerifyOut } from "./api";
@@ -266,7 +266,7 @@ export function TrustManagerModal({ onClose }: { onClose: () => void }) {
     <Modal title={<span className="sig-modal-title"><BadgeCheck />{tr("pdf.trustManager")}</span>} onClose={onClose} width={640}>
       <div className="sig-details">
         <p className="muted small">{tr("pdf.trustManagerHint")}</p>
-        {!list ? <Loading variant="row" /> : !list.length ? <div className="muted">{tr("pdf.trustEmpty")}</div> : (
+        {!list ? <Skeleton rows={4} /> : !list.length ? <div className="muted">{tr("pdf.trustEmpty")}</div> : (
           <div className="cert-chain">
             {list.map((c) => (
               <div key={c.sha256} className="trust-row">

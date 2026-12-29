@@ -1,7 +1,7 @@
 {
   "name": "devkit",
   "private": true,
-  "version": "0.9.9",
+  "version": "0.9.10",
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
@@ -47,6 +47,8 @@
     "@xterm/addon-webgl": "^0.19.0",
     "@xterm/xterm": "^6.0.0",
     "acorn": "^8.19.0",
+    "cm6-graphql": "^1.0.0",
+    "graphql": "^17.1.0",
     "lucide-react": "^1.74.0",
     "pdfjs-dist": "^6.5.438",
     "prettier": "^3.10.1",
@@ -54,6 +56,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sql-formatter": "^15.10.0",
+    "yaml": "^2.9.1",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
@@ -61,6 +64,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^4.7.0",
+    "happy-dom": "^21.0.4",
     "typescript": "^5.9.3",
     "vite": "^6.4.6",
     "vitest": "^5.1.0"

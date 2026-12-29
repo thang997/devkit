@@ -24,7 +24,7 @@ pub const APP_COMMANDS: &[(&str, &[&str])] = &[
             "git_reveal",
         ],
     ),
-    ("http", &["http_send", "http_cancel", "http_read_file", "http_read_dir", "write_text_file"]),
+    ("http", &["http_send", "http_cancel", "ws_connect", "ws_send", "ws_close", "mq_publish", "mq_topics", "mq_subscribe", "mq_unsubscribe", "grpc_describe", "grpc_call", "grpc_cancel", "mock_start", "mock_update", "mock_stop", "mock_list", "mock_log", "mock_clear_log", "http_read_file", "http_read_dir", "write_text_file"]),
     (
         "ssh",
         &[
@@ -78,7 +78,7 @@ pub const APP_COMMANDS: &[(&str, &[&str])] = &[
     ),
     (
         "settings",
-        &["ai_key_save", "ai_key_has", "ai_key_forget", "ai_key_test", "webtr_save_key", "webtr_forget_key", "webtr_deepl_usage", "pdf_open_url",
+        &["app_data_dir", "app_open_data_dir", "ai_key_save", "ai_key_has", "ai_key_forget", "ai_key_reveal", "ai_key_test", "webtr_save_key", "webtr_forget_key", "webtr_deepl_usage", "pdf_open_url",
             "mcp_status", "mcp_settings_set"],
     ),
     // Cửa sổ ẩn `mcp` (MCP server, mcp.rs) — ngoài nhóm này còn được cấp db/redis/ssh/http (perms.rs).

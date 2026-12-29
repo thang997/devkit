@@ -17,6 +17,8 @@ function load(): Record<string, string> {
 
 let vars: Record<string, string> = load();
 const subs = new Set<() => void>();
+// Cửa sổ khác vừa ghi biến chung → nạp lại.
+if (typeof window !== "undefined") window.addEventListener("storage", (e) => { if (e.key === KEY) { vars = load(); subs.forEach((f) => f()); } });
 
 function commit(next: Record<string, string>) {
   vars = next;
@@ -80,7 +82,10 @@ export function substitute(text: string, v: Record<string, string> = vars): stri
  * Postman của người khác không được đụng tới lệnh Tauri. Ở đây chỉ còn phần đọc/ghi biến cấp cho máy script qua `__host`.
  */
 
-type TestResult = { name: string; ok: boolean; msg?: string };
+export type TestResult = { name: string; ok: boolean; msg?: string };
+
+/** Kết quả một lần chạy script: `tests` = các pm.test (Runner dùng để đếm đạt/trượt). */
+export type ScriptOutcome = { ok: boolean; message: string; tests: TestResult[] };
 
 /**
  * Biến của thư mục chứa request, cho script (vars.ts không phụ thuộc collections.ts — nơi gọi truyền vào).
@@ -157,13 +162,13 @@ export async function runPreScript(
   src: string,
   req: { method: string; url: string; body: string; headers: Record<string, string> },
   scope?: FolderScope,
-): Promise<{ ok: boolean; message: string }> {
+): Promise<ScriptOutcome> {
   let count = 0;
   try {
     const tests = await runSandboxed(src, { req }, scriptHost(scope, () => count++));
-    return { ok: !tests.some((x) => !x.ok), message: (count ? t("http.preScriptDoneVars", { count }) : t("http.preScriptDone")) + testsSummary(tests) };
+    return { ok: !tests.some((x) => !x.ok), message: (count ? t("http.preScriptDoneVars", { count }) : t("http.preScriptDone")) + testsSummary(tests), tests };
   } catch (e) {
-    return { ok: false, message: t("http.preScriptError", { msg: errMsg(e) }) };
+    return { ok: false, message: t("http.preScriptError", { msg: errMsg(e) }), tests: [] };
   }
 }
 
@@ -175,14 +180,14 @@ export async function runScript(
   src: string,
   resp: { status: number; headers: [string, string][]; body: string },
   scope?: FolderScope,
-): Promise<{ ok: boolean; message: string }> {
+): Promise<ScriptOutcome> {
   const headers: Record<string, string> = {};
   for (const [k, val] of resp.headers) headers[k.toLowerCase()] = val;
   let count = 0;
   try {
     const tests = await runSandboxed(src, { resp: { status: resp.status, headers, body: resp.body } }, scriptHost(scope, () => count++));
-    return { ok: !tests.some((x) => !x.ok), message: (count ? t("http.scriptDoneVars", { count }) : t("http.scriptDone")) + testsSummary(tests) };
+    return { ok: !tests.some((x) => !x.ok), message: (count ? t("http.scriptDoneVars", { count }) : t("http.scriptDone")) + testsSummary(tests), tests };
   } catch (e) {
-    return { ok: false, message: t("http.scriptError", { msg: errMsg(e) }) };
+    return { ok: false, message: t("http.scriptError", { msg: errMsg(e) }), tests: [] };
   }
 }

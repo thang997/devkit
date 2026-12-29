@@ -3,6 +3,8 @@ import { useSyncExternalStore } from "react";
 import { t } from "../../store/lang";
 import type { Auth, Header } from "./api";
 import type { ExtractRule } from "./extract";
+import type { GrpcOpts, MqOpts, ReqKind, SoapVersion } from "./protocols";
+import type { MockCfg, MockExample } from "./mock";
 
 /** Một request đã lưu trong collection (bản gốc; mở ra tab là bản làm việc). */
 export interface SavedReq {
@@ -19,6 +21,19 @@ export interface SavedReq {
   script?: string;
   /** Lưu biến từ response không cần script (tab Vars). */
   extract?: ExtractRule[];
+  /** Kiểu request (mặc định http). GraphQL: `body` = query; WebSocket: `body` = tin soạn sẵn; SOAP: `body` = envelope XML. */
+  kind?: ReqKind;
+  /** GraphQL: variables (JSON). */
+  gqlVars?: string;
+  /** SOAP: phiên bản + SOAPAction. */
+  soapVersion?: SoapVersion;
+  soapAction?: string;
+  /** Response mẫu cho Mock server (tab Mock của request). */
+  examples?: MockExample[];
+  /** RabbitMQ / NATS / Kafka: đích, key, cách nghe, SASL… (chỉ trường khác mặc định). `body` = tin soạn sẵn. */
+  mq?: Partial<MqOpts>;
+  /** gRPC: phương thức "pkg.Service/Method" + nguồn mô tả. `body` = tin JSON, `headers` = metadata. */
+  grpc?: Partial<GrpcOpts>;
 }
 
 export interface ReqNode {
@@ -39,6 +54,8 @@ export interface FolderNode {
   env?: Env;
   /** Biến riêng của thư mục: áp cho mọi request bên trong (kể cả thư mục con), đè biến chung 🔑; thư mục gần hơn thắng. */
   vars?: Record<string, string>;
+  /** Thư mục là Mock server: cổng + tuỳ chọn (route = các request bên trong). */
+  mock?: MockCfg;
 }
 export type TreeNode = ReqNode | FolderNode;
 
@@ -55,6 +72,8 @@ function load(): TreeNode[] {
 
 let tree: TreeNode[] = load();
 const subs = new Set<() => void>();
+// Cửa sổ khác (cửa sổ HTTP khác, cửa sổ ẩn MCP chạy Runner) vừa ghi → nạp lại, tránh lần ghi sau của cửa sổ này đè mất.
+if (typeof window !== "undefined") window.addEventListener("storage", (e) => { if (e.key === KEY) { tree = load(); subs.forEach((f) => f()); } });
 
 function commit(next: TreeNode[]) {
   tree = next;
@@ -201,6 +220,17 @@ export function renameNode(id: string, name: string) {
 /** Đặt / bỏ môi trường của thư mục (undefined = bỏ). Giữ `prod` đồng bộ cho kiểm tra PROD khi gửi request. */
 export function setFolderEnv(id: string, env: Env | undefined) {
   commit(updateIn(tree, id, (n) => (n.kind === "folder" ? { ...n, env, prod: env === "prod" } : n)));
+}
+
+/** Đặt / bỏ cấu hình Mock server của thư mục. */
+export function setFolderMock(id: string, mock: MockCfg | undefined) {
+  commit(updateIn(tree, id, (n) => (n.kind === "folder" ? { ...n, mock } : n)));
+}
+
+/** Thư mục theo id trong cây hiện tại (không theo dõi). */
+export function getFolder(id: string): FolderNode | null {
+  const n = findNode(tree, id);
+  return n && n.kind === "folder" ? n : null;
 }
 
 /** Môi trường hiển thị của thư mục (thư mục cũ chỉ có cờ prod). */

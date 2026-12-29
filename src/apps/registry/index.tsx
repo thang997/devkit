@@ -11,7 +11,7 @@ import { useWorkbench } from "../../store/workbench";
 import { TabbedLayout } from "../../shell/TabbedLayout";
 import { Modal } from "../../shell/Modal";
 import { Picker } from "../../shell/Picker";
-import { Loading as SharedLoading, Spinner } from "../../shell/Loading";
+import { Loading as SharedLoading, Progress, Skeleton, Spinner } from "../../shell/Loading";
 import { Swap } from "../../shell/Swap";
 import { ContextMenu, type CtxItem } from "../../shell/ContextMenu";
 import { confirmDialog } from "../../shell/confirm";
@@ -434,7 +434,8 @@ function usePaged<T>(fetcher: ((q: string, page: number) => Promise<Page<T>>) | 
 
 /** Đang tải — giống panel SFTP: lần đầu (chưa có dòng nào) thì spinner + chữ ở GIỮA khung; nạp thêm thì một dòng dưới danh sách. */
 function Loading({ full }: { full: boolean }) {
-  return <SharedLoading variant={full ? "center" : "row"} className={full ? "reg-loading-full" : "reg-loading-more"} />;
+  // Lần nạp đầu (danh sách trống) = khung chờ đúng hình danh sách; trang sau = một dòng "đang tải thêm".
+  return full ? <Skeleton rows={10} className="reg-loading-full" /> : <SharedLoading variant="row" className="reg-loading-more" />;
 }
 
 /** Hàng điều hướng được trong 3 cột Projects / Repositories / Artifacts. */
@@ -557,7 +558,7 @@ const JobRow = memo(function JobRow({ j }: { j: Job }) {
   return (
     <div className="reg-job">
       <span className="ellipsis reg-job-name" title={j.dest}>{j.cancelled ? <CircleSlash /> : j.error ? <TriangleAlert /> : j.phase === "done" ? <CircleCheck /> : <Download />} {j.label}</span>
-      <div className="update-bar grow"><div style={{ width: j.phase === "done" ? "100%" : `${pct}%` }} /></div>
+      <Progress className="grow" value={j.phase === "done" ? 1 : pct / 100} />
       <span className="muted small reg-job-stat">
         {j.cancelled ? tr("registry.cancelled")
           : j.error ? <span style={{ color: "var(--danger)" }} title={j.error}>{j.error}</span>

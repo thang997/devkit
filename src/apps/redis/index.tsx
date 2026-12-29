@@ -11,7 +11,7 @@ import { useWorkbench } from "../../store/workbench";
 import { TabbedLayout } from "../../shell/TabbedLayout";
 import { Modal } from "../../shell/Modal";
 import { Picker } from "../../shell/Picker";
-import { Loading } from "../../shell/Loading";
+import { Loading, Skeleton } from "../../shell/Loading";
 import { confirmDialog } from "../../shell/confirm";
 import { listNav, rowKey } from "../../shell/listNav";
 import { Splitter, useSplitSize } from "../../shell/Resizable";
@@ -869,7 +869,7 @@ function SessionBody({ tab }: { tab: Tab }) {
   if (!dbId) {
     const connectingScreen = (
       <div className="view">
-        <Loading label={<><div>{tr("redis.connectingTo")} <b>{conn.name}</b>…</div><div className="muted small">Redis · {describe(conn)}</div></>} />
+        <Loading variant="wait" label={<><div>{tr("redis.connectingTo")} <b>{conn.name}</b>…</div><div className="muted small">Redis · {describe(conn)}</div></>} />
       </div>
     );
     if (!connecting && !needPw && offline) return (
@@ -996,7 +996,7 @@ function SessionBody({ tab }: { tab: Tab }) {
                   const m = meta.get(k);
                   return <FlatKeyRow key={k} k={k} on={k === selected} kind={m?.kind} ttl={m?.ttl} api={keyRowApi} />;
                 })}
-            {loadingKeys && <Loading variant={keys.length ? "row" : "center"} />}
+            {loadingKeys && (keys.length ? <Loading variant="row" /> : <Skeleton kind="tree" rows={12} />)}
             {!keys.length && !loadingKeys && (
               <div className="muted small pad rkey-empty">
                 <div>{tr("redis.noKeysMatchPattern", { pattern: scanned })}</div>
@@ -1037,7 +1037,7 @@ function SessionBody({ tab }: { tab: Tab }) {
               <pre className="io mono rinfo">{info}</pre>
             </>
           ) : loadingKey && !detail ? (
-            <Loading label={tr("redis.reading")} />
+            <Skeleton kind="text" rows={10} label={tr("redis.reading")} />
           ) : !detail ? (
             <div className="rvalue-empty muted">{tr("redis.pickAKeyOnTheLeft")}</div>
           ) : (

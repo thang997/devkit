@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { ContextMenu } from "../../shell/ContextMenu";
 import { Splitter, useSplitSize } from "../../shell/Resizable";
 import { useT } from "../../store/lang";
+import { Skeleton } from "../../shell/Loading";
 import { listNav } from "../../shell/listNav";
 import { AlignJustify, ChevronDown, ChevronRight, Columns2, Copy, SlidersHorizontal, Space } from "lucide-react";
 import type { Commit } from "./api";
@@ -256,6 +257,27 @@ export const CommitView = memo(function CommitView({ text, commit, onCopy }: { t
     </div>
   );
 });
+
+/** Khung chờ của CommitView — CÙNG bố cục (dòng tiêu đề thật · danh sách file trái cùng bề rộng đã nhớ · diff phải) để nạp xong không nhảy chỗ. */
+export function CommitSkeleton({ commit }: { commit: Commit }) {
+  const [listW, setListW] = useSplitSize("git.commitFiles", 280, 160, 600);
+  return (
+    <div className="cv">
+      <div className="cv-head">
+        <div className="cv-subject-row">
+          <span className="cv-caret"><ChevronRight /></span>
+          <span className="cv-subject ellipsis">{commit.subject}</span>
+          <span className="cv-mini muted small"><span>{commit.author}</span><span className="mono">· {commit.short}</span></span>
+        </div>
+      </div>
+      <div className="cv-split">
+        <div className="cv-files" style={{ width: listW }}><Skeleton rows={8} /></div>
+        <Splitter axis="x" live="prev" min={160} max={600} onResize={(d) => setListW((w) => w + d)} onReset={() => setListW(280)} />
+        <div className="cv-diff"><Skeleton kind="text" rows={14} /></div>
+      </div>
+    </div>
+  );
+}
 
 /** Một dòng file của commit: memo → đổi file đang chọn / kéo splitter chỉ vẽ lại dòng đổi. */
 const CvFileRow = memo(function CvFileRow({ f, i, on, onSelect }: { f: DiffFile; i: number; on: boolean; onSelect: (i: number) => void }) {

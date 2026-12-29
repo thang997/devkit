@@ -19,13 +19,13 @@ colors:
   warn: "#d29922"
   danger: "#f85149"
   danger-fill: "#da3633"
-  light-canvas: "#f4f5f7"
-  light-surface: "#eceef1"
-  light-raised: "#e2e5ea"
+  light-canvas: "#f8f8f9"
+  light-surface: "#f0f0f2"
+  light-raised: "#e4e4e7"
   light-well: "#ffffff"
-  light-line: "#d7dbe1"
-  light-ink: "#1b1f24"
-  light-ink-muted: "#5a626c"
+  light-line: "#dcdce1"
+  light-ink: "#18181b"
+  light-ink-muted: "#5b5b66"
   light-accent: "#0969da"
   light-tab-marker: "#fd8c73"
   placeholder: "#7d8590"
@@ -176,6 +176,8 @@ Màu riêng cho nội dung dữ liệu, có bản cho cả hai theme (khai báo 
 - Dòng hunk, ref nhánh, khoá JSON: tối `#79c0ff`; sáng `data-blue-light` trên nền `diff-hunk-light`.
 - Tô cú pháp: biến `--hl-*` (GitHub dark / light).
 - Chữ gợi ý trong ô nhập: tối `placeholder` (5,5:1), sáng `light-placeholder` (4,55:1).
+- Kiểu request ngoài HTTP (app HTTP): nhãn `GQL` / `WS` / `SOAP` dùng lớp `.m-GQL` / `.m-WS` / `.m-SOAP` = `var(--k-zset)` / `var(--k-stream)` / `var(--k-set)` (dùng lại màu kiểu key Redis, đã có bản sáng). Trên thanh gửi, nhãn kiểu `.kind-badge` thay ô chọn method và rộng đúng bằng nó (104px) để ô URL không nhảy khi đổi tab.
+- Trạng thái kết nối dạng nhãn tròn (`.ws-state`): nền `color-mix(in srgb, var(--ok|--warn) 15%, transparent)` + chữ cùng màu; chưa kết nối = `--bg-3` + `--muted`.
 
 ### Named Rules
 **The One Blue Rule.** Mỗi màn hình chỉ có một khối xanh đặc: nút hành động chính. Lựa chọn đang bật (segmented, tab) dùng nền chọn trung tính hoặc gạch chân, không dùng nền xanh đặc.
@@ -230,6 +232,8 @@ Phẳng. Chiều sâu ở trạng thái nghỉ đến từ các bậc nền (wel
 ### Named Rules
 **The Flat At Rest Rule.** Khung, pane, card không có bóng. Bóng chỉ khi một lớp nổi lên trên lớp khác.
 
+**The Glass Frame Rule.** Hiệu ứng kính (Mica / Acrylic, chỉ Windows 11, `src/store/glass.ts`, `:root[data-glass]`) chỉ áp cho KHUNG: sidebar, status bar, màn hình chính, thanh kéo sidebar. Vùng làm việc (thanh tab, nội dung tab, bảng, ô soạn) giữ nền đặc. Biến: `--glass` = `color-mix(in srgb, var(--bg) 35%, transparent)` (sáng 40%), `--glass-line` viền tóc (`#ffffff14` / `#00000014`), `--glass-hover` nền rê chuột (`#ffffff0f` / `#0000000d`). Phần mờ do Windows vẽ — không dùng `backdrop-filter`.
+
 ## Shapes
 
 **Khung chứa không bo** (`0px`): `.pane`, `.modal`, `.error-box`, `.inline-panel`, thẻ ở màn hình chính, lớp phủ kéo-thả, toast — vì chúng ghép sát nhau và sát mép cửa sổ như IDE. **Chỉ nút, ô nhập và nhãn nhỏ bo 3px.** Badge / tag tròn kiểu pill `2em`. Viền luôn 1px `line`.
@@ -250,7 +254,7 @@ Phẳng. Chiều sâu ở trạng thái nghỉ đến từ các bậc nền (wel
 - **Icon:** mọi nút có chữ có icon lucide đứng trước (OK→Check, Huỷ→X, Lưu→Save, Xoá→Trash2, Thêm→Plus, Sửa→Pencil, Làm mới→RefreshCw, Chạy→Play, Copy→Copy…). Nút chỉ icon (`.icon-btn`) không nền, có `title` + `aria-label`.
 
 ### Segmented control (`.ax-seg`)
-- Hàng nút liền nhau chung viền, góc ngoài bo 3px. Mục đang chọn dùng nền chọn trung tính + chữ đậm (The One Blue Rule), không nền xanh đặc.
+- Hàng nút liền nhau chung viền, góc ngoài bo 3px. Mục đang chọn chỉ dùng nền chọn `selection` (The One Blue Rule) — không nền xanh đặc, KHÔNG viền `accent` (hover / đang chọn ở mọi danh sách, thẻ, công tắc cũng vậy).
 
 ### Inputs / Fields
 - **Style:** nền `well` (theo theme), viền 1px `line`, bo 3px, đệm 4px×8px.
@@ -268,7 +272,7 @@ Phẳng. Chiều sâu ở trạng thái nghỉ đến từ các bậc nền (wel
 ### Feedback
 - **Lỗi:** `.error-box` (nền đỏ 10%, viền đỏ 30%, chữ đỏ nhạt, vuông), hiển thị tại chỗ, không popup.
 - **Cảnh báo / thông tin:** dòng chữ nhỏ có icon (`.webtr-msg`, vàng `webtr-warn` / xanh `webtr-ok`).
-- **Loading:** một kiểu vòng xoay duy nhất `.spinner` (16px; 12px trong nút / hàng) qua `<Loading>` / `<Spinner>`. Thao tác do một nút gây ra: vòng xoay thay icon của chính nút đó, nút mang `aria-busy` (styles.css giữ nút rõ, không mờ 0.5); tiến trình chi tiết đặt ở tooltip của vòng xoay.
+- **Loading — chọn theo KIỂU CHỜ, không theo app** (`src/shell/Loading.tsx`): (1) **Skeleton** `<Skeleton kind="rows|tree|text|grid">` khi biết trước hình dạng nội dung (danh sách, cây, diff, bảng thông tin) — vạch xám ánh sáng chạy; (2) **Chờ không biết bao lâu** `<Loading variant="wait">` (chờ response, đang kết nối, query đang chạy, vẽ ER) — vạch chạy 2px trên đầu vùng + chữ + số giây đã chờ từ giây thứ 1; query DB đang chạy dùng vạch `.busy-bar` trên đầu lưới; (3) **Biết %** `<Progress value>` (tải, dump, đồng bộ, cập nhật; `null` = chạy vô định); (4) **Spinner** cho nút, hàng "tải thêm", chờ ngắn tại chỗ. Hiệu ứng tắt khi `prefers-reduced-motion`. Một kiểu vòng xoay duy nhất `.spinner` (16px; 12px trong nút / hàng) qua `<Loading>` / `<Spinner>`. Thao tác do một nút gây ra: vòng xoay thay icon của chính nút đó, nút mang `aria-busy` (styles.css giữ nút rõ, không mờ 0.5); tiến trình chi tiết đặt ở tooltip của vòng xoay.
 - **Tiến trình:** `.update-bar` 6px, phần chạy màu primary; không biết % thì chạy vòng lặp.
 - **Copy:** mọi nút Copy gọi `copyText` → toast "Copied to clipboard" phía trên status bar.
 
@@ -291,8 +295,8 @@ Phẳng. Chiều sâu ở trạng thái nghỉ đến từ các bậc nền (wel
 
 ### Quy ước khi viết phần mới
 - **Giá trị:** chỉ dùng màu, cỡ chữ (9 / 10 / 11 / 12 / 13 / 14px, tiêu đề 1.5em), khoảng cách (4 / 6 / 8 / 12 / 16px), bo góc (0 / 3px / 2em) và bóng (`--shadow-float`, `--shadow-overlay`) đã khai báo ở trên; màu luôn qua biến CSS. Giá trị mới dùng ở ≥2 chỗ → thêm biến + ghi vào tệp này.
-- **Thành phần dùng chung (tái sử dụng trước khi tạo mới):** `Modal`, `confirmDialog`, `Picker`, `Combo`, `ContextMenu`, `Loading` / `Spinner`, `Swap`, `Splitter`, `TabbedLayout`, `copyText` (toast), `listNav` / `rowKey`, `AppIcon` — đều ở `src/shell/`; lớp CSS chung ở `src/styles.css` (`.pane`, `.side-item`, `.tree-row`, `.toolbar`, `.form`, `.field`, `.error-box`, `.env-tag` / `.prod-tag`, `.badge`).
-- **Trạng thái bắt buộc cho mỗi thành phần tương tác:** bình thường, rê chuột (`--bg-3`), đang chọn (`--sel`; hàng PROD đang chọn giữ sắc đỏ + vạch trong 2px), focus bàn phím (`:focus-visible` vòng 2px `--accent`; phần tử không phải `button` thì có `role` + `tabIndex={0}` + Enter/Space), vô hiệu (mờ 0.5, nút chính/nguy hiểm chuyển xám), đang tải (`<Spinner />` thay icon NGAY TRÊN nút vừa bấm + `aria-busy` trên nút — nút vẫn khoá nhưng không mờ / không xám; không dựng dòng "đang chạy…" riêng trên thanh công cụ; `<Loading />` cho vùng), lỗi (`.error-box` tại chỗ), trống (`.empty` hoặc `muted small pad` trong sidebar).
+- **Thành phần dùng chung (tái sử dụng trước khi tạo mới):** `Modal`, `confirmDialog`, `Picker`, `Combo`, `ContextMenu`, `Loading` / `Spinner` / `Skeleton` / `Progress`, `Swap`, `Splitter`, `TabbedLayout`, `copyText` (toast), `listNav` / `rowKey`, `AppIcon` — đều ở `src/shell/`; lớp CSS chung ở `src/styles.css` (`.pane`, `.side-item`, `.tree-row`, `.toolbar`, `.form`, `.field`, `.error-box`, `.env-tag` / `.prod-tag`, `.badge`).
+- **Trạng thái bắt buộc cho mỗi thành phần tương tác:** bình thường, rê chuột (`--bg-3`), đang chọn (`--sel`; hàng PROD đang chọn giữ sắc đỏ + vạch trong 2px), focus bàn phím (`:focus-visible` vòng 2px `--accent`; phần tử không phải `button` thì có `role` + `tabIndex={0}` + Enter/Space), vô hiệu (mờ 0.5, nút chính/nguy hiểm chuyển xám), đang tải (`<Spinner />` thay icon NGAY TRÊN nút vừa bấm + `aria-busy` trên nút — nút vẫn khoá nhưng không mờ / không xám; không dựng dòng "đang chạy…" riêng trên thanh công cụ; `<Skeleton>` / `<Loading variant="wait">` / `<Progress>` cho vùng — xem mục Loading), lỗi (`.error-box` tại chỗ), trống (`.empty` hoặc `muted small pad` trong sidebar).
 - **Chân form / hộp thoại:** `[Thử kết nối]` bên trái, khoảng giãn, rồi `[Xoá]` (khi đang sửa) · `[Huỷ]` · `[nút chính]` — nút Huỷ luôn đứng TRƯỚC nút chính, nút chính luôn cuối cùng.
 - **PROD:** mọi hàng thuộc PROD (kể cả con của thư mục PROD) tô nền đỏ nhạt (`.prod`), có nhãn chữ; thao tác ghi lên PROD hỏi bằng `confirmDialog` (không dùng khung đỏ báo lỗi).
 - **Cỡ cửa sổ:** app desktop, cửa sổ tối thiểu 960×600 — không có mốc màn hình di động. Dưới ~1100px: sidebar thu gọn được (Ctrl+B), các cột kéo giãn bằng `Splitter` và nhớ kích thước; màn hình form một cột giữ tối đa 760px; hàng nút dùng `flex-wrap`. Trong thanh có `flex-wrap`, phần tử co giãn dùng `flex: 1 1 auto` + `min-width: 0` — KHÔNG `flex-basis: 0` (trình duyệt coi nó rộng 0 nên không đẩy nút xuống dòng → chữ đè lên nút, lỗi toolbar DB 12/2026). Nút chuyển chế độ (`.ax-seg`), nhãn trạng thái/badge không bẻ dòng (`white-space: nowrap`); nhóm nút cùng hàng gói trong một khối để rớt dòng cả nhóm. Kiểm bố cục hẹp bằng `SHOOT_W=1000 node scripts/readme-shots/shoot.mjs …`.

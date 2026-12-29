@@ -41,7 +41,7 @@
 .rsearch input:focus { border: none; }
 .rsearch-hint { flex: 0 1 auto; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rtool { padding: 0; width: 28px; height: 28px; }
-.rtool.on { color: var(--accent); border-color: var(--accent); }
+.rtool.on { color: var(--accent); background: var(--sel); }
 
 /* ── Chip lọc kiểu + nhãn kiểu màu trên hàng key / khung giá trị ── */
 .rtype, .rchip { --k: var(--muted); }

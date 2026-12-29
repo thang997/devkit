@@ -1,3 +1,5 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { Swap } from "../../shell/Swap";
 import { Welcome } from "../../shell/Welcome";
 import { ENVS, EnvPicker, EnvTag } from "../../shell/env";
@@ -6,7 +8,7 @@ import { createPortal } from "react-dom";
 import "./http.css";
 import { copyText } from "../../shell/clipboard";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, Square, Timer, ChevronRight, Copy, CopyPlus, CornerRightDown, Download, Ellipsis, FileInput, Folder, FolderInput, FolderOpen, FolderPlus, KeyRound, Layers, Link, Minimize2, PackageOpen, Pencil, Plus, Save, Search, Send, Settings2, ShieldAlert, ShieldOff, Sparkles, SquareTerminal, Trash2, TriangleAlert, X, Zap } from "lucide-react";
+import { WandSparkles, Cable, Rabbit, RadioTower, Workflow, Ear, BookmarkPlus, ListChecks, Radio, ArrowLeftRight, FileCode, FileSearch, Network, Plug, Unplug, Waypoints, Check, ChevronDown, Square, Timer, ChevronRight, Copy, CopyPlus, CornerRightDown, Download, Ellipsis, FileInput, Folder, FolderInput, FolderOpen, FolderPlus, KeyRound, Layers, Link, Minimize2, PackageOpen, Pencil, Plus, Save, Search, Send, Settings2, ShieldAlert, ShieldOff, Sparkles, SquareTerminal, Trash2, TriangleAlert, X, Zap } from "lucide-react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import type { AppModule, Tab } from "../types";
 import { setCloseGuard, setQuitGuard, useWorkbench } from "../../store/workbench";
@@ -18,36 +20,63 @@ import { Modal } from "../../shell/Modal";
 import { confirmDialog } from "../../shell/confirm";
 import { listNav, rowKey } from "../../shell/listNav";
 import { Picker } from "../../shell/Picker";
-import { Loading } from "../../shell/Loading";
+import { Loading, Spinner } from "../../shell/Loading";
+import { asGrpcOpts, compactGrpcOpts, grpcBadgeGroup, grpcBody, type GrpcCallResult, type GrpcOpts, type GrpcServiceInfo, KIND_BADGE, REQ_KINDS, MQ_URL_HINT, asKind, asMqOpts, compactMqOpts, isMqKind, isStreamKind, mqArgs, type MqKind, type MqOpts, formatXml, parseWsdl, soapEnvelope, switchSoapVersion, wsdlUrlOf, type ReqKind, type SoapVersion, type WsdlOperation } from "./protocols";
+import { WsLog, useWsConn } from "./WsView";
+import { GrpcMethodBar, GrpcOptionsEditor, cachedServices, describeGrpc, grpcSourceKey, type GrpcTarget } from "./GrpcView";
+import { MqOptionsEditor, MqTargetBar, mqLogOf, useMqConn, type MqPubResult } from "./MqView";
+import type { GraphQLSchema } from "graphql";
 import { sendHttp, cancelHttp, httpErrText, readFile, readDir, saveTextFile, errText, NO_AUTH, type Auth, type Header, type HttpResp } from "./api";
 import { looksLikeCurl, parseCurl, parseCurlFile, type ParsedCurl } from "./curl";
-import { asRules, newRule, runRules, suggestVarName, type ExtractRule } from "./extract";
-import { activeEnv, activeEnvVars, addEnv, lookupLayers, removeEnv, setActiveEnv, setActiveEnvVar, setEnvVar, updateEnv, useEnvs, type VarLayer } from "./envs";
+import { asRules, newRule, suggestVarName, type ExtractRule } from "./extract";
+import { activeEnv, addEnv, lookupLayers, removeEnv, setActiveEnv, setEnvVar, updateEnv, useEnvs, type VarLayer } from "./envs";
 import { CodeField, type CodeFieldApi } from "./CodeField";
 import { jsonIssue, scriptIssue } from "./codeLint";
 import { shortPath } from "./label";
 import { looksLikePostman, parsePostman, type PmNode } from "./postman";
 import { VarField, VarsCtx, type VarLookup } from "./VarField";
+import { KVEditor } from "./KVEditor";
+import { ExamplesEditor, MockServerView, MockSync, MockTag, openMockTab } from "./MockView";
+import { asExamples, exampleFromResponse, mockPath, type MockExample } from "./mock";
 import { VarHelpButton } from "./VarHelp";
+import { RunnerView, openRunnerTab } from "./RunnerView";
 import { useScriptEngineReady } from "./scriptEngine";
 import { Splitter, useSplitSize } from "../../shell/Resizable";
-import { DYNAMIC_VARS, scriptSyntaxError, getVars, removeVar, runPreScript, runScript, setVar, substitute, useVars, type FolderScope } from "./vars";
-import { folderEnv, folderChain, folderVarsFor, setFolderVar,
+import { BODYLESS, applyExtract, effectiveVars, folderScope, isWriteish, withAuth, wireOf } from "./send";
+import { DYNAMIC_VARS, scriptSyntaxError, removeVar, runPreScript, runScript, setVar, substitute, useVars } from "./vars";
+import { folderEnv, folderChain, setFolderVar,
   addFolder, addRequest, ensureFolder, flattenFolders, isUnderProd, moveNode, removeNode, renameNode, setFolderEnv, toggleFolder, updateRequest, useTree,
   type FolderNode, type ReqNode, type SavedReq, type TreeNode,
 } from "./collections";
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as const;
-const BODYLESS = new Set(["GET", "HEAD"]);
 
 /** Id tab duy nhất kể cả qua các lần mở app (trước đây đếm từ 1 mỗi lần chạy → trùng id tab của lần trước). */
 const tabUid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-export function newRequest(init?: { method?: string; url?: string; name?: string }) {
+/** Tên tab mặc định + nhãn đầy đủ của từng kiểu request. */
+const KIND_NEW: Record<ReqKind, TKey> = {
+  http: "http.newRequest", graphql: "http.newGraphql", ws: "http.newWebsocket", soap: "http.newSoap", grpc: "http.newGrpc", amqp: "http.newAmqp", nats: "http.newNats", kafka: "http.newKafka",
+};
+const KIND_LABEL: Record<ReqKind, string> = { http: "HTTP", graphql: "GraphQL", ws: "WebSocket", soap: "SOAP", grpc: "gRPC", amqp: "RabbitMQ", nats: "NATS", kafka: "Kafka" };
+const KIND_ICON: Record<ReqKind, ReactNode> = {
+  http: <Send />, graphql: <Waypoints />, ws: <ArrowLeftRight />, soap: <FileCode />, grpc: <Cable />, amqp: <Rabbit />, nats: <RadioTower />, kafka: <Workflow />,
+};
+const OTHER_KINDS = REQ_KINDS.filter((k) => k !== "http");
+/** Nhãn ngắn trên tab / cây: method với HTTP, GQL / WS / SOAP với kiểu khác. */
+const badgeOf = (kind: ReqKind, method: string) => (kind === "http" ? method : KIND_BADGE[kind]);
+
+export function newRequest(init?: { method?: string; url?: string; name?: string; kind?: ReqKind }) {
+  const kind = init?.kind ?? "http";
   useWorkbench.getState().openTab({
     id: `http:new-${tabUid()}`,
     appId: "http",
-    title: init?.name ?? t("http.newRequest"),
-    payload: { method: init?.method ?? "GET", url: init?.url ?? "" },
+    title: init?.name ?? t(KIND_NEW[kind]),
+    payload: {
+      method: init?.method ?? (kind === "graphql" || kind === "soap" ? "POST" : "GET"),
+      url: init?.url ?? "",
+      kind,
+      ...(kind === "soap" ? { body: soapEnvelope("1.1"), soapVersion: "1.1" } : {}),
+    },
   });
 }
 
@@ -88,7 +117,7 @@ function openSavedRequest(id: string, name: string, r: SavedReq) {
     appId: "http",
     title: name,
     danger: isUnderProd(id) === true,
-    payload: { method: r.method, url: r.url, headers: r.headers, body: r.body, insecure: r.insecure, savedId: id, auth: r.auth, preScript: r.preScript, script: r.script, extract: r.extract },
+    payload: { method: r.method, url: r.url, headers: r.headers, body: r.body, insecure: r.insecure, savedId: id, auth: r.auth, preScript: r.preScript, script: r.script, extract: r.extract, kind: r.kind, gqlVars: r.gqlVars, soapVersion: r.soapVersion, soapAction: r.soapAction, examples: r.examples, mq: r.mq, grpc: r.grpc },
   });
 }
 
@@ -104,6 +133,16 @@ interface ReqState {
   preScript: string;
   script: string;
   extract: ExtractRule[];
+  kind: ReqKind;
+  gqlVars: string;
+  soapVersion: SoapVersion;
+  soapAction: string;
+  /** Response mẫu cho Mock server. */
+  examples: MockExample[];
+  /** RabbitMQ / NATS / Kafka. */
+  mq: MqOpts;
+  /** gRPC: phương thức + nguồn mô tả (reflection / .proto). */
+  grpc: GrpcOpts;
 }
 
 /**
@@ -134,6 +173,13 @@ function loadReq(tab: Tab): ReqState {
     preScript: typeof p.preScript === "string" ? p.preScript : "",
     script: typeof p.script === "string" ? p.script : "",
     extract: asRules(p.extract),
+    kind: asKind(p.kind),
+    gqlVars: typeof p.gqlVars === "string" ? p.gqlVars : "",
+    soapVersion: p.soapVersion === "1.2" ? "1.2" : "1.1",
+    soapAction: typeof p.soapAction === "string" ? p.soapAction : "",
+    examples: asExamples(p.examples),
+    mq: asMqOpts(p.mq),
+    grpc: asGrpcOpts(p.grpc),
   });
 }
 
@@ -149,13 +195,27 @@ function withDefaults(r: Partial<ReqState>): ReqState {
     preScript: r.preScript ?? "",
     script: r.script ?? "",
     extract: asRules(r.extract),
+    kind: asKind(r.kind),
+    gqlVars: r.gqlVars ?? "",
+    soapVersion: r.soapVersion === "1.2" ? "1.2" : "1.1",
+    soapAction: r.soapAction ?? "",
+    examples: asExamples(r.examples),
+    mq: asMqOpts(r.mq),
+    grpc: asGrpcOpts(r.grpc),
   };
+}
+
+/** Request mới còn "trống" (đóng không cần hỏi): chưa có URL và thân rỗng / vẫn là envelope SOAP mặc định. */
+function isBlankNew(r: ReqState): boolean {
+  if (r.url.trim()) return false;
+  const b = r.body.trim();
+  return !b || (r.kind === "soap" && r.body === soapEnvelope(r.soapVersion));
 }
 
 /** Chuỗi so sánh của một request (đã bù mặc định, cố định thứ tự trường) — dùng cho dấu "chưa lưu". */
 function reqSnapshot(r: Partial<ReqState>): string {
   const d = withDefaults(r);
-  return JSON.stringify([d.method, d.url, d.headers, d.body, d.insecure, d.auth, d.preScript, d.script, d.extract]);
+  return JSON.stringify([d.method, d.url, d.headers, d.body, d.insecure, d.auth, d.preScript, d.script, d.extract, d.kind, d.gqlVars, d.soapVersion, d.soapAction, d.examples, isMqKind(d.kind) ? d.mq : null, d.kind === "grpc" ? d.grpc : null]);
 }
 
 /** Bản đã lưu trong collection (đọc thẳng cây hiện tại, không theo dõi); không còn node → null. */
@@ -222,21 +282,15 @@ function buildUrl(base: string, params: { k: string; v: string; on?: boolean }[]
   return q ? `${base}?${q}` : base;
 }
 
-/** Biến áp cho request `savedId`: biến chung 🔑 ‹ environment đang chọn ‹ thư mục gốc ‹ … ‹ thư mục gần nhất. */
-function effectiveVars(savedId: string | null): Record<string, string> {
-  return { ...getVars(), ...activeEnvVars(), ...folderVarsFor(savedId) };
-}
-
 /* ── Copy as curl ── */
 
 const sq = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
 
 function toCurl(r: ReqState, savedId: string | null): string {
-  const parts = [`curl -X ${r.method}`, sq(r.url)];
-  for (const h of r.headers) if (h.on && h.name.trim()) parts.push(`-H ${sq(`${h.name}: ${h.value}`)}`);
-  const ah = authHeader(r.auth, effectiveVars(savedId));
-  if (ah) parts.push(`-H ${sq(`${ah.name}: ${ah.value}`)}`);
-  if (r.body && !BODYLESS.has(r.method)) parts.push(`--data ${sq(r.body)}`);
+  const w = wireOf(r, (s) => s, false);
+  const parts = [`curl -X ${w.method}`, sq(w.url)];
+  for (const h of withAuth(w.headers, r.auth, effectiveVars(savedId))) parts.push(`-H ${sq(`${h.name}: ${h.value}`)}`);
+  if (w.body) parts.push(`--data ${sq(w.body)}`);
   if (r.insecure) parts.push("-k");
   return parts.join(" \\\n  ");
 }
@@ -247,6 +301,17 @@ function toCurl(r: ReqState, savedId: string | null): string {
 /** Import một file collection Postman → thư mục mới mang tên collection; biến collection thành biến của thư mục đó. */
 function importPostmanText(text: string): string {
   const pm = parsePostman(text);
+  return importTree(pm) + (pm.unsupportedBodies ? " " + t("http.importedPostmanMultipart", { n: pm.unsupportedBodies }) : "");
+}
+
+/** Import OpenAPI / Swagger (JSON hoặc YAML): thư mục theo tag, biến baseUrl/token… ở thư mục gốc, response mẫu thành ví dụ Mock. Nạp lười (gói yaml). */
+async function importOpenApiText(text: string): Promise<string> {
+  const { parseOpenApi } = await import("./openapi");
+  const oa = parseOpenApi(text);
+  return importTree(oa) + " " + t("http.importedOpenApiExamples", { n: oa.examples });
+}
+
+function importTree(pm: { name: string; nodes: PmNode[]; vars: Record<string, string>; total: number }): string {
   const root = addFolder(null, pm.name);
   const walk = (nodes: PmNode[], parent: string) => {
     for (const n of nodes) {
@@ -259,8 +324,7 @@ function importPostmanText(text: string): string {
   const added = Object.keys(pm.vars).length;
   for (const [k, v] of Object.entries(pm.vars)) setFolderVar(root, k, v);
   return t("http.importedPostman", { n: pm.total, name: pm.name })
-    + (added ? t("http.importedPostmanVars", { n: added }) : "")
-    + (pm.unsupportedBodies ? " " + t("http.importedPostmanMultipart", { n: pm.unsupportedBodies }) : "");
+    + (added ? t("http.importedPostmanVars", { n: added }) : "");
 }
 
 function importReqsInto(parent: string | null, reqs: ParsedCurl[], folderName: string) {
@@ -276,6 +340,7 @@ function Sidebar() {
   const [menu, setMenu] = useState<{ node: TreeNode; parent: string | null; x: number; y: number } | null>(null);
   /** Menu "Import" (gộp 3 kiểu import để thanh đầu sidebar chỉ còn các nút hay dùng). */
   const [importMenu, setImportMenu] = useState<{ x: number; y: number } | null>(null);
+  const [newMenu, setNewMenu] = useState<{ x: number; y: number } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [varsFolder, setVarsFolder] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -294,13 +359,28 @@ function Sidebar() {
     }
   };
 
-  /** Kéo thả file vào sidebar: collection Postman (.json) hoặc file lệnh curl. */
+  const importOpenApiFile = async () => {
+    setMsg("");
+    try {
+      const f = await openDialog({ multiple: false, title: tr("http.chooseOpenApiFile"), filters: [{ name: "OpenAPI / Swagger", extensions: ["json", "yaml", "yml"] }] });
+      if (typeof f !== "string") return;
+      setMsg(await importOpenApiText(await readFile(f)));
+    } catch (e) {
+      setMsg(errText(e));
+    }
+  };
+
+  /** Kéo thả file vào sidebar: collection Postman (.json), đặc tả OpenAPI / Swagger hoặc file lệnh curl. */
   const importDropped = async (files: File[]) => {
     const notes: string[] = [];
     for (const file of files) {
       try {
         const text = await file.text();
         if (looksLikePostman(text)) { notes.push(importPostmanText(text)); continue; }
+        if (/\b(openapi|swagger)\b/.test(text.slice(0, 4000))) {
+          const { looksLikeOpenApi } = await import("./openapi");
+          if (looksLikeOpenApi(text)) { notes.push(await importOpenApiText(text)); continue; }
+        }
         const reqs = parseCurlFile(text);
         if (reqs.length) {
           importReqsInto(null, reqs, file.name);
@@ -375,7 +455,12 @@ function Sidebar() {
       <div className="side-head">
         <span>{tr("http.collectionsHead")}</span>
         <span className="side-actions">
-          <button className="icon-btn" title={tr("http.newRequest")} onClick={() => newRequest()}><Plus /></button>
+          <button
+            className="icon-btn"
+            title={tr("http.newMenu")}
+            aria-haspopup="menu"
+            onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setNewMenu({ x: r.left, y: r.bottom + 2 }); }}
+          ><Plus /></button>
           <button className="icon-btn" title={tr("http.newFolder")} onClick={() => setEditing(addFolder(null))}><FolderPlus /></button>
           <button
             className="icon-btn"
@@ -411,6 +496,16 @@ function Sidebar() {
         />
       )}
       {varsFolder && <FolderVarsModal folderId={varsFolder} onClose={() => setVarsFolder(null)} />}
+      {newMenu && (
+        <ContextMenu
+          x={newMenu.x}
+          y={newMenu.y}
+          onClose={() => setNewMenu(null)}
+          items={REQ_KINDS.map((k) => ({
+            id: k, icon: KIND_ICON[k], label: tr(KIND_NEW[k]), hint: k === "http" ? "Ctrl+N" : undefined, action: () => newRequest({ kind: k }),
+          }))}
+        />
+      )}
       {importMenu && (
         <ContextMenu
           x={importMenu.x}
@@ -418,6 +513,7 @@ function Sidebar() {
           onClose={() => setImportMenu(null)}
           items={[
             { id: "postman", icon: <PackageOpen />, label: tr("http.importPostman"), action: () => void importPostmanFile() },
+            { id: "openapi", icon: <FileCode />, label: tr("http.importOpenApi"), action: () => void importOpenApiFile() },
             { id: "curl", icon: <FileInput />, label: tr("http.importCurlCommandFile"), action: () => void importFile() },
             { id: "folder", icon: <FolderInput />, label: tr("http.importAWholeFolderOfCommands"), action: () => void importFolder() },
           ]}
@@ -431,9 +527,14 @@ function nodeMenu(node: TreeNode, setEditing: (id: string) => void, openVars: (i
   const items: CtxItem[] = [{ id: "rename", icon: <Pencil />, label: t("http.rename"), action: () => setEditing(node.id) }];
   if (node.kind === "folder") {
     items.push(
-      { id: "newReqHere", icon: <Plus />, label: t("http.newRequestHere"), action: () => setEditing(addRequestHere(node.id)) },
+      { id: "newReqHere", icon: <Plus />, label: t("http.newRequestHere"), action: () => setEditing(addRequestHere(node.id, "http")) },
+      ...OTHER_KINDS.map((k): CtxItem => ({
+        id: `new-${k}`, icon: KIND_ICON[k], label: t("http.newKindHere", { kind: KIND_LABEL[k] }), action: () => setEditing(addRequestHere(node.id, k)),
+      })),
       { id: "newFolderHere", icon: <FolderPlus />, label: t("http.subfolder"), action: () => setEditing(addFolder(node.id)) },
       { id: "vars", icon: <KeyRound />, label: t("http.folderVariables"), action: () => openVars(node.id) },
+      { id: "run", icon: <ListChecks />, label: t("http.runFolderMenu"), action: () => openRunnerTab(node.id, node.name) },
+      { id: "mock", icon: <Radio />, label: t("http.mockServerMenu"), action: () => openMockTab(node.id, node.name) },
       { id: "s-env", sep: true },
       ...ENVS.map((env): CtxItem => ({
         id: `env-${env}`,
@@ -459,8 +560,13 @@ function confirmRemove(node: TreeNode) {
 }
 
 /** Tạo một request rỗng trong folder và trả id để đổi tên ngay. */
-function addRequestHere(folderId: string): string {
-  return addRequest(folderId, "GET /", { method: "GET", url: "", headers: [], body: "", insecure: false });
+function addRequestHere(folderId: string, kind: ReqKind): string {
+  if (kind === "http") return addRequest(folderId, "GET /", { method: "GET", url: "", headers: [], body: "", insecure: false });
+  return addRequest(folderId, `${KIND_BADGE[kind]} /`, {
+    method: kind === "ws" ? "GET" : "POST", url: "", headers: [], insecure: false, kind,
+    body: kind === "soap" ? soapEnvelope("1.1") : "",
+    ...(kind === "soap" ? { soapVersion: "1.1" as const } : {}),
+  });
 }
 
 /** Nút biến môi trường: tự theo dõi store biến → sửa biến không vẽ lại cả cây collection. */
@@ -571,6 +677,7 @@ const TreeRow = memo(function TreeRow({
         {(() => { const n = Object.keys(node.vars ?? {}).length; return n ? (
           <button className="icon-btn folder-vars" title={tr("http.folderVarsCount", { n })} onClick={(e) => { e.stopPropagation(); api.current.openVars(node.id); }}><KeyRound /><span>{n}</span></button>
         ) : null; })()}
+        {node.mock && <MockTag folderId={node.id} name={node.name} />}
         {(() => { const env = folderEnv(node); return env ? <EnvTag env={env} /> : null; })()}
       </div>
       {node.open &&
@@ -611,31 +718,11 @@ const ReqRow = memo(function ReqRow({ node, depth, parent, prod, isEditing, isSe
       onContextMenu={(e) => { api.current.setSel(node.id); api.current.onMenu(node, parent, e); }}
       title={node.req.url}
     >
-      <span className={`method m-${node.req.method}`}>{node.req.method}</span>
+      <span className={`method m-${badgeOf(asKind(node.req.kind), node.req.method)}`}>{badgeOf(asKind(node.req.kind), node.req.method)}</span>
       <TreeName node={node} isEditing={isEditing} api={api} />
     </div>
   );
 });
-
-/* ── Trình soạn header (danh sách name/value bật-tắt) ── */
-
-function KVEditor({ rows, onChange, addLabel }: { rows: Header[]; onChange: (r: Header[]) => void; addLabel: string }) {
-  const tr = useT();
-  const set = (i: number, patch: Partial<Header>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  return (
-    <div className="kv">
-      {rows.map((r, i) => (
-        <div className="kv-row" key={i}>
-          <input type="checkbox" checked={r.on} title={tr("http.onOff")} onChange={(e) => set(i, { on: e.target.checked })} />
-          <VarField className="kv-k" value={r.name} placeholder={tr("http.name")} onChange={(v) => set(i, { name: v })} />
-          <VarField className="kv-v" value={r.value} placeholder={tr("http.value")} onChange={(v) => set(i, { value: v })} />
-          <button className="icon-btn danger" title={tr("http.delete")} onClick={() => onChange(rows.filter((_, j) => j !== i))}><X /></button>
-        </div>
-      ))}
-      <button className="kv-add" onClick={() => onChange([...rows, { name: "", value: "", on: true }])}><Plus /> {addLabel}</button>
-    </div>
-  );
-}
 
 /** Dropdown tự vẽ (hover đẹp như bên Git) thay cho <select> native. */
 function SelectPicker({
@@ -787,43 +874,6 @@ function FolderVarsModal({ folderId, onClose }: { folderId: string; onClose: () 
   );
 }
 
-/** Biến thư mục cho script của request `savedId` (đọc lại cây mỗi lần — request có thể vừa bị kéo sang thư mục khác). */
-function folderScope(savedId: string | null): FolderScope | undefined {
-  if (!savedId) return undefined;
-  return {
-    folderVars: () => folderVarsFor(savedId),
-    setFolder: (name, value, where) => {
-      const chain = folderChain(savedId) ?? [];
-      const f = where === "owner" ? [...chain].reverse().find((x) => x.vars && name in x.vars)
-        : where === "root" ? chain[0] : chain[chain.length - 1];
-      if (!f) return false;
-      setFolderVar(f.id, name, value);
-      return true;
-    },
-  };
-}
-
-/** Chạy bảng Vars trên response và ghi biến. Phạm vi "thư mục" = thư mục gần nhất chứa request; chưa lưu vào thư mục → biến chung. */
-function applyExtract(rules: ExtractRule[], resp: HttpResp, savedId: string | null): { ok: boolean; message: string } {
-  const { got, missing } = runRules(rules, resp);
-  const chain = savedId ? folderChain(savedId) : null;
-  const folder = chain?.length ? chain[chain.length - 1] : null;
-  let fellBack = false;
-  let noEnv = false;
-  for (const { rule, value } of got) {
-    const name = rule.name.trim();
-    if (rule.scope === "folder" && folder) setFolderVar(folder.id, name, value);
-    else if (rule.scope === "env" && setActiveEnvVar(name, value)) { /* environment đang chọn */ }
-    else { if (rule.scope === "folder") fellBack = true; if (rule.scope === "env") noEnv = true; setVar(name, value); }
-  }
-  const parts: string[] = [];
-  if (got.length) parts.push(t("http.varsSaved", { names: got.map((g) => g.rule.name.trim()).join(", ") }));
-  if (missing.length) parts.push(t("http.varsMissing", { names: missing.join(", ") }));
-  if (fellBack) parts.push(t("http.varsNoFolder"));
-  if (noEnv) parts.push(t("http.varsNoEnv"));
-  return { ok: missing.length === 0, message: parts.join(" · ") };
-}
-
 /** Tab Vars: bảng "tên biến ← nguồn" lưu biến từ response sau mỗi lần gửi, không cần viết script. */
 function ExtractEditor({ rules, onChange, msg, hasFolder, hasEnv }: {
   rules: ExtractRule[];
@@ -909,11 +959,24 @@ function ParamsEditor({ url, onUrl }: { url: string; onUrl: (u: string) => void 
   );
 }
 
-const REQ_TABS = ["Params", "Headers", "Auth", "Body", "Vars", "Script"] as const;
+const REQ_TABS = ["Params", "Headers", "Auth", "Body", "Vars", "Script", "Query", "Message", "Mock", "Options"] as const;
+type ReqTab = (typeof REQ_TABS)[number];
+/** Tab con theo kiểu request (GraphQL: Query thay Params+Body; WebSocket: tin soạn sẵn + header kết nối). */
+const TABS_OF: Record<ReqKind, ReqTab[]> = {
+  http: ["Params", "Headers", "Auth", "Body", "Vars", "Script", "Mock"],
+  graphql: ["Query", "Headers", "Auth", "Vars", "Script", "Mock"],
+  soap: ["Body", "Headers", "Auth", "Vars", "Script", "Mock"],
+  ws: ["Message", "Headers", "Auth"],
+  grpc: ["Message", "Headers", "Auth", "Vars", "Script", "Options"],
+  amqp: ["Message", "Headers", "Options"],
+  nats: ["Message", "Headers", "Options"],
+  kafka: ["Message", "Headers", "Options"],
+};
 const RES_TABS = ["Body", "Headers"] as const;
 /** Nhãn hiển thị của tab (id tab giữ tiếng Anh vì dùng làm state). */
 const TAB_LABEL = {
   Params: "http.tabParams", Headers: "http.tabHeaders", Auth: "http.tabAuth", Body: "http.tabBody", Vars: "http.tabVars", Script: "http.tabScript",
+  Query: "http.tabQuery", Message: "http.tabMessage", Mock: "http.tabMock", Options: "http.tabOptions",
 } as const satisfies Record<(typeof REQ_TABS)[number] | (typeof RES_TABS)[number], TKey>;
 
 /** Nút chèn mẫu script (chèn tại con trỏ; dòng đang có chữ → chèn thành dòng mới). Mã giữ nguyên, nhãn dịch. */
@@ -929,16 +992,6 @@ const SNIPPETS: Record<"pre" | "post", { label: TKey; code: string }[]> = {
     { label: "http.snipSaveIdFolder", code: 'setFolderVar("id", json.id);' },
   ],
 };
-
-/** Header suy ra từ cấu hình Auth (đã thay {{biến}}); null nếu kiểu None/thiếu dữ liệu. */
-function authHeader(auth: Auth, vars: Record<string, string>): { name: string; value: string } | null {
-  const b64 = (s: string) => { try { return btoa(String.fromCharCode(...new TextEncoder().encode(s))); } catch { return ""; } };
-  const s = (t: string) => substitute(t, vars);
-  if (auth.type === "bearer" && auth.token.trim()) return { name: "Authorization", value: `Bearer ${s(auth.token)}` };
-  if (auth.type === "basic") return { name: "Authorization", value: `Basic ${b64(`${s(auth.username)}:${s(auth.password)}`)}` };
-  if (auth.type === "apikey" && auth.key.trim()) return { name: s(auth.key), value: s(auth.value) };
-  return null;
-}
 
 function fmtSize(n: number) {
   if (n < 1024) return `${n} B`;
@@ -960,7 +1013,7 @@ function MoreMenu({ timeoutSecs, onTimeout, insecure, onInsecure, onCopyCurl, on
   onTimeout: (s: number) => void;
   insecure: boolean;
   onInsecure: (v: boolean) => void;
-  onCopyCurl: () => void;
+  onCopyCurl?: () => void;
   onDuplicate: () => void;
 }) {
   const tr = useT();
@@ -1007,7 +1060,7 @@ function MoreMenu({ timeoutSecs, onTimeout, insecure, onInsecure, onCopyCurl, on
             <input type="checkbox" checked={insecure} onChange={(e) => onInsecure(e.target.checked)} />
           </label>
           <div className="ctx-sep" role="separator" />
-          <div className="ctx-item" role="menuitem" onClick={act(onCopyCurl)}><span className="ctx-icon"><SquareTerminal /></span><span className="grow">{tr("http.copyAsCurl")}</span></div>
+          {onCopyCurl && <div className="ctx-item" role="menuitem" onClick={act(onCopyCurl)}><span className="ctx-icon"><SquareTerminal /></span><span className="grow">{tr("http.copyAsCurl")}</span></div>}
           <div className="ctx-item" role="menuitem" onClick={act(onDuplicate)}><span className="ctx-icon"><CopyPlus /></span><span className="grow">{tr("http.duplicateRequest")}</span></div>
         </div>,
         document.body,
@@ -1129,7 +1182,30 @@ function ScriptStatus({ src, last }: { src: string; last: { ok: boolean; message
 /** Kiểm cú pháp cho ô soạn script (gạch đỏ dòng lỗi). */
 const scriptCheck = (text: string) => scriptIssue(text, scriptSyntaxError(text));
 
+/** Tab Mock server (payload.mockFolder) hoặc tab request. */
 function TabView({ tab }: { tab: Tab }) {
+  if (typeof tab.payload.runFolder === "string") return <RunnerView folderId={tab.payload.runFolder} envSlot={<EnvButton />} />;
+  if (typeof tab.payload.mockFolder === "string") {
+    return <MockServerView folderId={tab.payload.mockFolder} onOpenReq={openSavedById} />;
+  }
+  return <ReqTabView tab={tab} />;
+}
+
+/** Mở request đã lưu theo id (từ bảng route của Mock server). */
+function openSavedById(id: string) {
+  const find = (nodes: TreeNode[]): ReqNode | null => {
+    for (const n of nodes) {
+      if (n.kind === "req" && n.id === id) return n;
+      if (n.kind === "folder") { const r = find(n.children); if (r) return r; }
+    }
+    return null;
+  };
+  const tree = JSON.parse(localStorage.getItem("devstation.http.collections") || "[]") as TreeNode[];
+  const n = find(tree);
+  if (n) openSavedRequest(n.id, n.name, n.req);
+}
+
+function ReqTabView({ tab }: { tab: Tab }) {
   const tr = useT();
   const log = useWorkbench((s) => s.log);
   const [req, setReq] = useState<ReqState>(() => loadReq(tab));
@@ -1137,7 +1213,7 @@ function TabView({ tab }: { tab: Tab }) {
   const treeNow = useTree();
   const envState = useEnvs();
   const env = activeEnv(envState);
-  const [reqTab, setReqTab] = useState<(typeof REQ_TABS)[number]>("Params");
+  const [reqTab, setReqTab] = useState<ReqTab>(() => TABS_OF[asKind(tab.payload.kind)][0]);
   const [scriptTab, setScriptTab] = useState<"pre" | "post">(() => (tab.payload.preScript && !tab.payload.script ? "pre" : "post"));
   const [resTab, setResTab] = useState<(typeof RES_TABS)[number]>("Body");
   const [reqH, setReqH] = useSplitSize("http.reqPane", REQ_H, 90, 2000);
@@ -1160,6 +1236,18 @@ function TabView({ tab }: { tab: Tab }) {
   const [extractMsg, setExtractMsg] = useState<{ ok: boolean; message: string } | null>(null);
   const scriptApi = useRef<CodeFieldApi | null>(null);
   const engineReady = useScriptEngineReady();
+  // GraphQL: schema (introspection) để gợi ý — nhớ theo URL trong phiên.
+  const [schema, setSchema] = useState<GraphQLSchema | null>(() => schemaCache.get(String(tab.payload.url ?? "").trim()) ?? null);
+  const [schemaLoading, setSchemaLoading] = useState(false);
+  const [wsdlOpen, setWsdlOpen] = useState(false);
+  // WebSocket: kết nối của tab này (chỉ nghe event khi tab là WebSocket).
+  const ws = useWsConn(req.kind === "ws");
+  const [wsBinary, setWsBinary] = useState(false);
+  // RabbitMQ / NATS / Kafka: lượt nghe của tab này (chỉ nghe event khi tab là kiểu hàng đợi tin).
+  const mqKind: MqKind | null = isMqKind(req.kind) ? req.kind : null;
+  const mq = useMqConn(mqKind !== null);
+  const [publishing, setPublishing] = useState(false);
+  const patchMq = (p: Partial<MqOpts>) => setReq((r) => ({ ...r, mq: { ...r.mq, ...p } }));
 
   const patch = (p: Partial<ReqState>) => setReq((r) => ({ ...r, ...p }));
   const prodFolder = !!savedId && isUnderProd(savedId) === true;
@@ -1189,9 +1277,10 @@ function TabView({ tab }: { tab: Tab }) {
     // Dán nguyên lệnh curl vào ô URL rồi bấm Send → tách trước.
     if (looksLikeCurl(url)) return applyCurl(url);
     if (sendIdRef.current) return; // đang gửi (Enter ở ô URL / Ctrl+Enter không bị chặn bởi nút) → không gửi trùng
-    // Thư mục PROD hoặc environment PROD: method ghi phải xác nhận.
-    if (isProd && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
-      const ok = await confirmDialog({ message: tr("http.confirmSendProd", { method: req.method, url }), confirmLabel: tr("http.sendToProd") });
+    // Thư mục PROD hoặc environment PROD: lệnh ghi phải xác nhận (GraphQL: mutation; SOAP: luôn POST, không biết đọc hay ghi).
+    const writeish = isWriteish(req);
+    if (isProd && writeish) {
+      const ok = await confirmDialog({ message: tr("http.confirmSendProd", { method: req.kind === "http" ? req.method : KIND_LABEL[req.kind], url }), confirmLabel: tr("http.sendToProd") });
       if (!ok) return;
     }
     if (sendIdRef.current) return;
@@ -1204,7 +1293,7 @@ function TabView({ tab }: { tab: Tab }) {
       // Pre-request script: chạy TRƯỚC khi thay biến (vd. tính timestamp/chữ ký → setVar).
       if (req.preScript.trim()) {
         const pre = await runPreScript(req.preScript, {
-          method: req.method,
+          method: req.kind === "http" ? req.method : "POST",
           url,
           body: req.body,
           headers: Object.fromEntries(req.headers.filter((h) => h.on && h.name.trim()).map((h) => [h.name, h.value])),
@@ -1217,27 +1306,26 @@ function TabView({ tab }: { tab: Tab }) {
       // Thay {{biến}} trong URL / header / body và chèn header xác thực.
       // Biến chung 🔑 ‹ environment đang chọn ‹ biến các thư mục chứa request (thư mục gần hơn thắng).
       const vars = effectiveVars(savedId);
-      const sub = (s: string) => substitute(s, vars);
-      const hdrs = req.headers.filter((h) => h.on && h.name.trim()).map((h) => ({ name: sub(h.name), value: sub(h.value) }));
-      const ah = authHeader(req.auth, vars);
-      if (ah) {
-        const i = hdrs.findIndex((h) => h.name.toLowerCase() === ah.name.toLowerCase());
-        if (i >= 0) hdrs[i] = ah;
-        else hdrs.push(ah);
+      let r: HttpResp;
+      if (req.kind === "grpc") {
+        if (!req.grpc.method) return setError(tr("http.grpcPickMethodFirst"));
+        r = await callGrpc(sid, vars);
+      } else {
+        const w = wireOf(req, (s) => substitute(s, vars), true);
+        r = await sendHttp({
+          method: w.method,
+          url: w.url,
+          headers: withAuth(w.headers, req.auth, vars),
+          body: w.body,
+          insecure: req.insecure,
+          id: sid,
+          timeoutSecs,
+        });
       }
-      const r = await sendHttp({
-        method: req.method,
-        url: sub(url),
-        headers: hdrs,
-        body: BODYLESS.has(req.method) ? null : sub(req.body) || null,
-        insecure: req.insecure,
-        id: sid,
-        timeoutSecs,
-      });
       if (!current()) return; // đã hủy → bỏ kết quả về muộn
       setResp(r);
       setResTab("Body");
-      log(`${req.method} ${url} → ${r.status} ${r.statusText} (${r.timeMs}ms, ${fmtSize(r.bodyBytes)})`);
+      log(`${badgeOf(req.kind, req.method)} ${url} → ${r.status} ${r.statusText} (${r.timeMs}ms, ${fmtSize(r.bodyBytes)})`);
       // Bảng "Vars": lưu biến từ response (trước script để script còn ghi đè được).
       if (req.extract.some((x) => x.on && x.name.trim())) {
         const out = applyExtract(req.extract, r, savedId);
@@ -1275,17 +1363,233 @@ function TabView({ tab }: { tab: Tab }) {
     setSending(false);
     setError(t("http.cancelled"));
     void cancelHttp(id);
+    void invoke("grpc_cancel", { id }).catch(() => {});
   };
   // Đóng tab khi đang gửi → hủy luôn.
-  useEffect(() => () => { if (sendIdRef.current) void cancelHttp(sendIdRef.current); }, []);
+  useEffect(() => () => {
+    const id = sendIdRef.current;
+    if (id) { void cancelHttp(id); void invoke("grpc_cancel", { id }).catch(() => {}); }
+  }, []);
+
+  /* ── gRPC ── */
+  const grpcKey = req.kind === "grpc" ? grpcSourceKey(req.url, req.grpc) : "";
+  const [grpcSvcs, setGrpcSvcs] = useState<GrpcServiceInfo[] | null>(() => (grpcKey ? cachedServices(grpcKey) : null));
+  const [grpcLoading, setGrpcLoading] = useState(false);
+  useEffect(() => { if (grpcKey) setGrpcSvcs(cachedServices(grpcKey)); }, [grpcKey]);
+  const grpcMethod = grpcSvcs?.flatMap((s) => s.methods).find((m) => m.path === req.grpc.method) ?? null;
+  const patchGrpc = (p: Partial<GrpcOpts>) => setReq((r) => ({ ...r, grpc: { ...r.grpc, ...p } }));
+  const grpcTarget = (vars: Record<string, string>): GrpcTarget => {
+    const sub = (s: string) => substitute(s, vars);
+    const hdrs = withAuth(req.headers.filter((h) => h.on && h.name.trim()).map((h) => ({ name: sub(h.name), value: sub(h.value) })), req.auth, vars);
+    return { url: sub(req.url), insecure: req.insecure, headers: hdrs.map((h) => [h.name, h.value]), protoFiles: req.grpc.protoFiles, importPaths: req.grpc.importPaths, timeoutSecs: timeoutSecs || null };
+  };
+  const loadGrpc = async () => {
+    if (grpcLoading) return;
+    if (!req.url.trim() && !req.grpc.protoFiles.length) return setError(tr("http.enterAUrl"));
+    setGrpcLoading(true);
+    setError("");
+    try {
+      const s = await describeGrpc(grpcKey, grpcTarget(effectiveVars(savedId)));
+      setGrpcSvcs(s);
+      const n = s.reduce((a, x) => a + x.methods.length, 0);
+      log(`gRPC ${req.grpc.protoFiles.length ? "proto" : "reflection"} ✓ ${s.length} services · ${n} methods`);
+      // Chưa chọn phương thức → chọn cái đầu tiên (đỡ một bước với dịch vụ chỉ có một hàm).
+      const first = s[0]?.methods[0];
+      if (!req.grpc.method && first) setReq((r) => ({ ...r, grpc: { ...r.grpc, method: first.path }, body: r.body.trim() ? r.body : first.template }));
+    } catch (e) {
+      setError(httpErrText(errText(e)));
+    } finally {
+      setGrpcLoading(false);
+    }
+  };
+  const insertGrpcTemplate = async () => {
+    if (!grpcMethod) return;
+    if (req.body.trim() && req.body.trim() !== grpcMethod.template.trim()) {
+      const ok = await confirmDialog({ message: tr("http.grpcReplaceBody"), confirmLabel: tr("http.grpcTemplate"), icon: <Check /> });
+      if (!ok) return;
+    }
+    patch({ body: grpcMethod.template });
+  };
+  /** Gọi gRPC → HttpResp để dùng chung khung response, bảng Vars, script (status = mã gRPC, 0 = OK). */
+  const callGrpc = async (sid: string, vars: Record<string, string>): Promise<HttpResp> => {
+    const g = await invoke<GrpcCallResult>("grpc_call", { id: sid, target: grpcTarget(vars), method: req.grpc.method, body: substitute(req.body, vars) });
+    const body = grpcBody(g, !!grpcMethod?.serverStreaming || g.count > 1);
+    return {
+      status: g.status, statusText: g.message ? `${g.statusName}: ${g.message}` : g.statusName,
+      headers: [...g.headers, ...g.trailers], body, bodyBytes: new TextEncoder().encode(body).length, timeMs: g.ms,
+      truncated: g.count > g.messages.length, grpc: { code: g.status, name: g.statusName },
+    };
+  };
+  // Server streaming: tin về hiện dần trong khung response (gộp theo khung hình).
+  useEffect(() => {
+    if (req.kind !== "grpc" || !isTauri()) return;
+    let off: (() => void) | undefined;
+    let dead = false;
+    let raf = 0;
+    const acc = { id: "", msgs: [] as string[] };
+    void listen<{ id: string; text: string }>("grpc-event", (e) => {
+      const sid = sendIdRef.current;
+      if (!sid || e.payload.id !== sid) return;
+      if (acc.id !== sid) { acc.id = sid; acc.msgs = []; }
+      if (acc.msgs.length < 1000) acc.msgs.push(e.payload.text);
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        if (sendIdRef.current !== acc.id) return;
+        const body = `[\n${acc.msgs.join(",\n")}\n]`;
+        setResp({ status: 0, statusText: tr("http.grpcStreaming", { n: acc.msgs.length }), headers: [], body, bodyBytes: body.length, timeMs: 0, truncated: false, grpc: { code: 0, name: "…" } });
+      });
+    }).then((f) => { if (dead) f(); else off = f; });
+    return () => { dead = true; off?.(); if (raf) cancelAnimationFrame(raf); };
+  }, [req.kind, tr]);
 
   const copyCurl = () => void copyText(toCurl(req, savedId));
+
+  /* ── GraphQL ── */
+  const fetchSchema = async () => {
+    if (schemaLoading) return;
+    const url = req.url.trim();
+    if (!url) return setError(tr("http.enterAUrl"));
+    setSchemaLoading(true);
+    setError("");
+    try {
+      const g = await import("graphql");
+      const vars = effectiveVars(savedId);
+      const w = wireOf({ ...req, body: g.getIntrospectionQuery(), gqlVars: "" }, (s) => substitute(s, vars), true);
+      const r = await sendHttp({ method: w.method, url: w.url, headers: withAuth(w.headers, req.auth, vars), body: w.body, insecure: req.insecure, timeoutSecs });
+      let j: { data?: { __schema?: unknown }; errors?: { message?: string }[] } | null = null;
+      try { j = JSON.parse(r.body); } catch { /* không phải JSON */ }
+      if (!j?.data?.__schema) throw new Error(j?.errors?.[0]?.message ?? tr("http.gqlNoSchema", { status: r.status }));
+      const s = g.buildClientSchema(j.data as Parameters<typeof g.buildClientSchema>[0]);
+      schemaCache.set(url, s);
+      setSchema(s);
+      log(`GraphQL schema ${url} ✓ (${Object.keys(s.getTypeMap()).length} types)`);
+    } catch (e) {
+      setError(`${tr("http.gqlSchemaFailed")}: ${httpErrText(errText(e))}`);
+    } finally {
+      setSchemaLoading(false);
+    }
+  };
+  const prettifyGql = () => {
+    void import("graphql").then((g) => { patch({ body: g.print(g.parse(req.body)) }); setError(""); })
+      .catch((e) => setError(`GraphQL: ${errText(e)}`));
+  };
+  const schemaTypes = useMemo(() => (schema ? Object.keys(schema.getTypeMap()).filter((k) => !k.startsWith("__")).length : 0), [schema]);
+
+  /* ── SOAP ── */
+  const insertEnvelope = async () => {
+    if (req.body.trim() && req.body !== soapEnvelope(req.soapVersion)) {
+      const ok = await confirmDialog({ message: tr("http.soapReplaceBody"), confirmLabel: tr("http.soapEnvelope"), icon: <FileCode /> });
+      if (!ok) return;
+    }
+    patch({ body: soapEnvelope(req.soapVersion) });
+  };
+  const pickWsdl = (op: WsdlOperation) => {
+    patch({ body: op.envelope, soapAction: op.soapAction, soapVersion: op.version, ...(op.address ? { url: op.address } : {}) });
+    setWsdlOpen(false);
+    log(`WSDL → ${op.name} (SOAP ${op.version})`);
+  };
+
+  /* ── WebSocket ── */
+  const wsErr = (e: unknown) => {
+    const m = errText(e);
+    return m === "__NOT_CONNECTED__" ? tr("http.wsNotConnected") : httpErrText(m);
+  };
+  const connectWs = async () => {
+    const url = req.url.trim();
+    if (!url) return setError(tr("http.enterAUrl"));
+    if (isProd) {
+      const ok = await confirmDialog({ message: tr("http.wsConfirmProd", { url }), confirmLabel: tr("http.wsConnect"), icon: <Plug /> });
+      if (!ok) return;
+    }
+    const vars = effectiveVars(savedId);
+    const sub = (s: string) => substitute(s, vars);
+    const hdrs = withAuth(req.headers.filter((h) => h.on && h.name.trim()).map((h) => ({ name: sub(h.name), value: sub(h.value) })), req.auth, vars);
+    setError("");
+    try {
+      await ws.connect(sub(url), hdrs, req.insecure, timeoutSecs);
+      log(`WS ${url} ✓`);
+    } catch (e) {
+      setError(wsErr(e));
+      log(`WS ${url} ✗ ${wsErr(e)}`);
+    }
+  };
+  const sendWs = async () => {
+    if (ws.state !== "open") return setError(tr("http.wsNotConnected"));
+    try {
+      await ws.send(substitute(req.body, effectiveVars(savedId)), wsBinary);
+      setError("");
+    } catch (e) {
+      setError(wsErr(e));
+    }
+  };
+  /* ── RabbitMQ / NATS / Kafka ── */
+  const mqErr = (e: unknown) => {
+    const m = errText(e);
+    return m === "url" ? tr("http.enterAUrl") : m === "target" ? tr("http.mqNeedTarget") : m === "partition" ? tr("http.mqBadPartition") : httpErrText(m);
+  };
+  /** Tham số gửi Rust (đã thay {{biến}} ở URL, đích, key, header, thân, tài khoản SASL). */
+  const mqBuild = (kind: MqKind, purpose: "pub" | "sub") => {
+    const vars = effectiveVars(savedId);
+    const sub = (s: string) => substitute(s, vars);
+    const m = req.mq;
+    const o: MqOpts = { ...m, target: sub(m.target), key: sub(m.key), subKey: sub(m.subKey), contentType: sub(m.contentType), username: sub(m.username), password: sub(m.password) };
+    const headers = req.headers.filter((h) => h.on && h.name.trim()).map((h) => ({ name: sub(h.name), value: sub(h.value) }));
+    return mqArgs(kind, sub(req.url), o, { purpose, payload: purpose === "pub" ? sub(req.body) : undefined, binary: wsBinary, headers, insecure: req.insecure, timeoutSecs });
+  };
+  const publishMq = async () => {
+    if (!mqKind || publishing) return;
+    let args: ReturnType<typeof mqBuild>;
+    try { args = mqBuild(mqKind, "pub"); } catch (e) { return setError(mqErr(e)); }
+    const where = [args.target, args.key].filter(Boolean).join(" / ");
+    // Gửi tin = ghi → thư mục / environment PROD luôn hỏi.
+    if (isProd) {
+      const ok = await confirmDialog({ message: tr("http.mqConfirmProd", { kind: KIND_LABEL[mqKind], target: where }), confirmLabel: tr("http.mqPublish"), icon: <Send /> });
+      if (!ok) return;
+    }
+    setError("");
+    setPublishing(true);
+    try {
+      const r = await invoke<MqPubResult>("mq_publish", { args });
+      const bytes = args.binary ? Math.floor((args.payload.trim().length * 3) / 4) : new TextEncoder().encode(args.payload).length;
+      mq.push({ kind: "out", text: args.payload, binary: args.binary, bytes, ts: Date.now(), meta: `${r.info} · ${r.ms} ms` });
+      if (r.reply) mq.push(mqLogOf(r.reply, "in"));
+      log(`${KIND_LABEL[mqKind]} ${r.info} ✓ ${r.ms} ms`);
+    } catch (e) {
+      const m = mqErr(e);
+      setError(m);
+      mq.push({ kind: "error", text: m, binary: false, bytes: 0, ts: Date.now() });
+      log(`${KIND_LABEL[mqKind]} ${where} ✗ ${m}`);
+    } finally {
+      setPublishing(false);
+    }
+  };
+  const subscribeMq = async () => {
+    if (!mqKind) return;
+    let args: ReturnType<typeof mqBuild>;
+    try { args = mqBuild(mqKind, "sub"); } catch (e) { return setError(mqErr(e)); }
+    // Đọc thẳng hàng đợi RabbitMQ là LẤY tin đi (người khác không nhận nữa) → PROD hỏi.
+    if (isProd && mqKind === "amqp" && args.mode === "queue") {
+      const ok = await confirmDialog({ message: tr("http.mqConfirmQueueProd", { queue: args.target }), confirmLabel: tr("http.mqSubscribe"), icon: <Ear /> });
+      if (!ok) return;
+    }
+    setError("");
+    try { await mq.subscribe(args); } catch (e) { setError(mqErr(e)); }
+  };
+  const loadTopics = () => {
+    const vars = effectiveVars(savedId);
+    const sub = (s: string) => substitute(s, vars);
+    const m = req.mq;
+    return invoke<[string, number][]>("mq_topics", {
+      args: { kind: "kafka", url: sub(req.url), tls: m.tls, insecure: req.insecure, sasl: m.sasl, username: m.sasl ? sub(m.username) : "", password: m.sasl ? sub(m.password) : "", timeoutSecs: timeoutSecs || null },
+    }).catch((e) => { throw new Error(mqErr(e)); });
+  };
   const duplicate = () => {
     useWorkbench.getState().openTab({
       id: `http:new-${tabUid()}`,
       appId: "http",
       title: tr("http.copyOfName", { name: tab.title }),
-      payload: { method: req.method, url: req.url, headers: req.headers, body: req.body, insecure: req.insecure, auth: req.auth, preScript: req.preScript, script: req.script, extract: req.extract },
+      payload: { method: req.method, url: req.url, headers: req.headers, body: req.body, insecure: req.insecure, auth: req.auth, preScript: req.preScript, script: req.script, extract: req.extract, kind: req.kind, gqlVars: req.gqlVars, soapVersion: req.soapVersion, soapAction: req.soapAction, examples: req.examples, mq: req.mq, grpc: req.grpc },
     });
   };
   const setTimeoutPersist = (v: number) => { setTimeoutSecs(v); localStorage.setItem("devstation.http.timeoutSecs", String(v)); };
@@ -1307,7 +1611,16 @@ function TabView({ tab }: { tab: Tab }) {
   };
 
   const flashSaved = () => { setSavedFlash(true); setTimeout(() => setSavedFlash(false), 1200); };
-  const asSaved = (): SavedReq => ({ method: req.method, url: req.url, headers: req.headers, body: req.body, insecure: req.insecure, auth: req.auth, preScript: req.preScript, script: req.script, extract: req.extract });
+  const asSaved = (): SavedReq => ({
+    method: req.method, url: req.url, headers: req.headers, body: req.body, insecure: req.insecure, auth: req.auth, preScript: req.preScript, script: req.script, extract: req.extract,
+    ...(req.kind !== "http" ? { kind: req.kind } : {}),
+    ...(req.kind === "graphql" ? { gqlVars: req.gqlVars } : {}),
+    ...(req.kind === "soap" ? { soapVersion: req.soapVersion, soapAction: req.soapAction } : {}),
+    ...(req.examples.length ? { examples: req.examples } : {}),
+    ...(isMqKind(req.kind) ? { mq: compactMqOpts(req.mq) } : {}),
+    ...(req.kind === "grpc" ? { grpc: compactGrpcOpts(req.grpc) } : {}),
+  });
+  const badge = badgeOf(req.kind, req.method);
 
   // Dấu "chưa lưu": so request hiện tại với bản đã lưu trong collection. Bản gốc (chuỗi JSON) chỉ đọc một lần
   // khi mở/sau khi lưu (không theo dõi cây → đổi cây không vẽ lại tab); so sánh chạy ở lượt render hoãn.
@@ -1325,7 +1638,7 @@ function TabView({ tab }: { tab: Tab }) {
     } else {
       const u = req.url.trim();
       const path = (() => { try { return new URL(/:\/\//.test(u) ? u : `https://${u}`).pathname; } catch { return u; } })();
-      setSaveInit(`${req.method} ${path || "/"}`);
+      setSaveInit(`${badge} ${path || "/"}`);
     }
   };
   // Lưu từ hộp hỏi khi đóng tab: chờ hộp chọn thư mục (request mới) xong mới đóng.
@@ -1334,7 +1647,7 @@ function TabView({ tab }: { tab: Tab }) {
   const confirmSave = (saveName: string, saveFolder: string) => {
     pendingSave.current?.(true);
     pendingSave.current = null;
-    const name = saveName.trim() || `${req.method} ${req.url}`;
+    const name = saveName.trim() || `${badge} ${req.url}`;
     const id = addRequest(saveFolder || null, name, asSaved());
     setSavedId(id);
     // Ghi savedId vào payload để mở lại request này từ cây thì chuyển về đúng tab (openSavedRequest).
@@ -1359,16 +1672,17 @@ function TabView({ tab }: { tab: Tab }) {
   }, [savedId, globalVars, treeNow, env, tr]);
 
   // Thanh tab: method màu + đoạn cuối đường dẫn, chấm "chưa lưu", viền đỏ khi PROD (thư mục hoặc environment).
-  const tabDirty = savedId ? dirty : !!(dReq.url.trim() || dReq.body.trim());
-  const label = shortPath(dReq.url) || undefined;
+  const tabDirty = savedId ? dirty : !isBlankNew(dReq);
+  // Hàng đợi tin: nhãn tab = đích (topic / subject / exchange·key) thay cho URL broker.
+  const label = (isMqKind(dReq.kind) ? [dReq.mq.target, dReq.mq.key].filter(Boolean).join(" · ") : shortPath(dReq.url)) || undefined;
   useEffect(() => {
     const p: Partial<Tab> = {};
     if (!!tab.danger !== isProd) p.danger = isProd;
     if (!!tab.dirty !== tabDirty) p.dirty = tabDirty;
     if (tab.label !== label) p.label = label;
-    if (tab.badge?.text !== req.method) p.badge = { text: req.method, className: `m-${req.method}` };
+    if (tab.badge?.text !== badge) p.badge = { text: badge, className: `m-${badge}` };
     if (Object.keys(p).length) useWorkbench.getState().updateTab(tab.id, p);
-  }, [tab, isProd, tabDirty, label, req.method]);
+  }, [tab, isProd, tabDirty, label, badge]);
 
   // Chuột phải một giá trị trong cây response → "Lưu thành biến": thêm quy tắc vào tab Vars + lưu ngay giá trị hiện tại.
   const respApi = useRef<RespApi>(null!);
@@ -1386,6 +1700,12 @@ function TabView({ tab }: { tab: Tab }) {
       }
       setReqTab("Vars");
     },
+    saveExample: () => {
+      if (!resp) return;
+      const ex = exampleFromResponse(resp, `ex${tabUid()}`);
+      setReq((r) => ({ ...r, examples: [...r.examples, ex] }));
+      setReqTab("Mock");
+    },
   };
 
   // Đăng ký với hỏi-trước-khi-đóng. Request mới mà còn trống (chưa gõ URL/body) không tính là chưa lưu.
@@ -1396,7 +1716,7 @@ function TabView({ tab }: { tab: Tab }) {
       name: () => ctl.current.title,
       dirty: () => {
         const c = ctl.current;
-        if (!c.savedId) return !!(c.req.url.trim() || c.req.body.trim());
+        if (!c.savedId) return !isBlankNew(c.req);
         return c.baseline === null || reqSnapshot(c.req) !== c.baseline;
       },
       save: () => {
@@ -1425,6 +1745,7 @@ function TabView({ tab }: { tab: Tab }) {
   }, [tab.id, saveOpen]);
 
   const urlIsCurl = looksLikeCurl(req.url);
+  const mqLabels = useMemo(() => ({ open: tr("http.mqStateOpen"), connecting: tr("http.mqStateConnecting"), idle: tr("http.mqStateIdle"), empty: tr("http.mqEmpty") }), [tr]);
 
   const headerCount = req.headers.filter((h) => h.on && h.name.trim()).length;
   const paramCount = parseQuery(req.url).params.length;
@@ -1438,34 +1759,65 @@ function TabView({ tab }: { tab: Tab }) {
         if (!isModEnter(e)) return;
         e.preventDefault();
         e.stopPropagation();
-        if (!sending) void send();
+        if (req.kind === "ws") void sendWs();
+        else if (mqKind) void publishMq();
+        else if (!sending) void send();
       }}
     >
       <div className="toolbar send-bar">
-        <SelectPicker
-          className="method-picker"
-          value={req.method}
-          options={METHODS.map((m) => ({ id: m, label: m, className: `m-${m}` }))}
-          onPick={(id) => patch({ method: id })}
-          title={tr("http.method")}
-        />
+        {req.kind === "http" ? (
+          <SelectPicker
+            className="method-picker"
+            value={req.method}
+            options={METHODS.map((m) => ({ id: m, label: m, className: `m-${m}` }))}
+            onPick={(id) => patch({ method: id })}
+            title={tr("http.method")}
+          />
+        ) : (
+          <span className={`kind-badge m-${badge}`} title={KIND_LABEL[req.kind]}>{KIND_ICON[req.kind]}{KIND_LABEL[req.kind]}</span>
+        )}
         <VarField
           className="grow"
           inputClassName="url"
           value={req.url}
-          placeholder={tr("http.httpsApiOrPasteAWhole")}
+          placeholder={mqKind ? MQ_URL_HINT[mqKind] : req.kind === "grpc" ? "localhost:50051 · https://api.example.com" : req.kind === "ws" ? "wss://echo.websocket.org" : req.kind === "graphql" ? "https://api.example.com/graphql" : req.kind === "soap" ? "https://example.com/Service.asmx" : tr("http.httpsApiOrPasteAWhole")}
           onChange={(v) => patch({ url: v })}
           onPaste={(e) => {
+            if (req.kind !== "http") return;
             const text = e.clipboardData.getData("text");
             if (looksLikeCurl(text)) { e.preventDefault(); applyCurl(text); }
           }}
-          onKeyDown={(e) => e.key === "Enter" && !e.ctrlKey && !e.metaKey && void send()}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.ctrlKey || e.metaKey) return;
+            if (mqKind) return; // Enter không gửi tin (gửi = ghi) — dùng Ctrl+Enter / nút Gửi
+            if (req.kind === "ws") { if (ws.state === "idle") void connectWs(); }
+            else void send();
+          }}
         />
-        {urlIsCurl && <button onClick={() => applyCurl(req.url)} title={tr("http.parseCurlCommandIntoARequest")}><CornerRightDown /> {tr("http.parseCurl")}</button>}
+        {urlIsCurl && req.kind === "http" && <button onClick={() => applyCurl(req.url)} title={tr("http.parseCurlCommandIntoARequest")}><CornerRightDown /> {tr("http.parseCurl")}</button>}
         <EnvButton />
-        <button className={sending ? "danger" : "primary"} onClick={() => (sending ? cancelSend() : void send())} title={sending ? tr("http.cancelTitle") : tr("http.sendTitle")}>
-          <Swap on={sending} a={<><Square /> {tr("http.cancel")}</>} b={<><Send /> {tr("http.send")} <span className="kbd">Ctrl+↵</span></>} />
-        </button>
+        {mqKind ? (
+          <>
+            <button className="primary" aria-busy={publishing} disabled={publishing} onClick={() => void publishMq()} title={tr("http.mqPublishTitle")}>
+              {publishing ? <Spinner /> : <Send />} {tr("http.mqPublish")} <span className="kbd">Ctrl+↵</span>
+            </button>
+            {mq.state === "idle" ? (
+              <button onClick={() => void subscribeMq()} title={tr("http.mqSubscribeTitle")}><Ear /> {tr("http.mqSubscribe")}</button>
+            ) : (
+              <button className="danger" onClick={mq.stop}>{mq.state === "connecting" ? <Spinner /> : <Square />} {tr("http.mqStop")}</button>
+            )}
+          </>
+        ) : req.kind === "ws" ? (
+          ws.state === "idle" ? (
+            <button className="primary" onClick={() => void connectWs()}><Plug /> {tr("http.wsConnect")}</button>
+          ) : (
+            <button className="danger" onClick={ws.close}>{ws.state === "connecting" ? <Spinner /> : <Unplug />} {ws.state === "connecting" ? tr("http.cancel") : tr("http.wsDisconnect")}</button>
+          )
+        ) : (
+          <button className={sending ? "danger" : "primary"} onClick={() => (sending ? cancelSend() : void send())} title={sending ? tr("http.cancelTitle") : tr("http.sendTitle")}>
+            <Swap on={sending} a={<><Square /> {tr("http.cancel")}</>} b={<><Send /> {tr("http.send")} <span className="kbd">Ctrl+↵</span></>} />
+          </button>
+        )}
         <button
           onClick={onSave}
           title={`${savedId ? tr("http.overwriteTheSavedRequest") : tr("http.saveThisRequestIntoAFolder")}${tabDirty ? ` • ${tr("http.unsavedChanges")}` : ""} (Ctrl+S)`}
@@ -1477,19 +1829,20 @@ function TabView({ tab }: { tab: Tab }) {
           onTimeout={setTimeoutPersist}
           insecure={req.insecure}
           onInsecure={(v) => patch({ insecure: v })}
-          onCopyCurl={copyCurl}
+          onCopyCurl={isStreamKind(req.kind) ? undefined : copyCurl}
           onDuplicate={duplicate}
         />
       </div>
 
       {saveInit !== null && <SaveModal initialName={saveInit} onSave={confirmSave} onClose={closeSaveModal} />}
+      {wsdlOpen && <WsdlModal initialUrl={wsdlUrlOf(req.url)} insecure={req.insecure} timeoutSecs={timeoutSecs} savedId={savedId} onPick={pickWsdl} onClose={() => setWsdlOpen(false)} />}
 
       {error && <div className="error-box pre">{error}</div>}
 
       {/* Chiều cao phần request — kéo thanh ngăn bên dưới để nới/thu phần response (double-click về mặc định), nhớ theo máy. */}
       <div className="pane req-pane" style={{ height: reqH }}>
         <div className="subtabs">
-          {REQ_TABS.map((t) => (
+          {TABS_OF[req.kind].map((t) => (
             <button key={t} className={t === reqTab ? "on" : ""} onClick={() => setReqTab(t)}>
               {tr(TAB_LABEL[t])}
               {t === "Headers" && headerCount > 0 && <span className="subtab-n">{headerCount}</span>}
@@ -1497,11 +1850,13 @@ function TabView({ tab }: { tab: Tab }) {
               {t === "Vars" && req.extract.length > 0 && <span className="subtab-n">{req.extract.length}</span>}
               {t === "Auth" && req.auth.type !== "none" && <span className="subtab-dot">•</span>}
               {t === "Script" && (req.preScript.trim() || req.script.trim()) && <span className="subtab-dot">•</span>}
+              {t === "Query" && req.gqlVars.trim() && <span className="subtab-dot">•</span>}
+              {t === "Mock" && req.examples.length > 0 && <span className="subtab-n">{req.examples.length}</span>}
             </button>
           ))}
           <span className="grow" />
           {req.insecure && <span className="muted small tls-off" title={tr("http.skipTlsCertificateCheckDevSelf")}><ShieldOff /> {tr("http.skipTls")}</span>}
-          {reqTab === "Body" && !BODYLESS.has(req.method) && (
+          {reqTab === "Body" && req.kind === "http" && !BODYLESS.has(req.method) && (
             <>
               <span className="muted small">{req.body.trim() ? `${bodyIsJson ? "JSON · " : ""}${tr("http.chars", { bodyLength: req.body.length })}` : tr("http.requestBody")}</span>
               <button className="ghost-sm" disabled={!bodyIsJson} title={tr("http.formatJsonForReadability")} onClick={() => formatBody(false)}><Sparkles /> {tr("http.formatJson")}</button>
@@ -1513,6 +1868,8 @@ function TabView({ tab }: { tab: Tab }) {
           {reqTab === "Params" && <ParamsEditor url={req.url} onUrl={(u) => patch({ url: u })} />}
           {reqTab === "Headers" && <KVEditor rows={req.headers} onChange={(h) => patch({ headers: h })} addLabel={tr("http.addHeader")} />}
           {reqTab === "Auth" && <AuthEditor auth={req.auth} onChange={(a) => patch({ auth: a })} />}
+          {reqTab === "Mock" && <ExamplesEditor examples={req.examples} onChange={(x) => patch({ examples: x })} savedId={savedId}
+            method={req.kind === "http" ? req.method : "POST"} path={mockPath(req.url)} />}
           {reqTab === "Vars" && <ExtractEditor rules={req.extract} onChange={(x) => patch({ extract: x })} msg={extractMsg} hasFolder={hasFolder} hasEnv={!!env} />}
           {reqTab === "Script" && (
             <div className="script-editor">
@@ -1546,7 +1903,77 @@ function TabView({ tab }: { tab: Tab }) {
               <ScriptStatus src={scriptSrc} last={scriptTab === "pre" ? preMsg : postMsg} />
             </div>
           )}
-          {reqTab === "Body" && (
+          {reqTab === "Query" && (
+            <div className="gql-editor">
+              <div className="gql-col">
+                <div className="gql-bar">
+                  <span className="muted small">{tr("http.gqlQuery")}</span>
+                  <span className="grow" />
+                  {schema && <span className="muted small" title={tr("http.gqlSchemaHint")}>{tr("http.gqlSchemaTypes", { n: schemaTypes })}</span>}
+                  <button className="ghost-sm" aria-busy={schemaLoading} title={tr("http.gqlFetchSchemaTitle")} onClick={() => void fetchSchema()}>
+                    {schemaLoading ? <Spinner /> : <Network />} {tr("http.gqlFetchSchema")}
+                  </button>
+                  <button className="ghost-sm" disabled={!req.body.trim()} onClick={prettifyGql}><Sparkles /> {tr("http.gqlPrettify")}</button>
+                </div>
+                <CodeField lang="graphql" schema={schema} className="body-code" value={req.body} placeholder={"query {\n  \n}"} onChange={(v) => patch({ body: v })} />
+              </div>
+              <div className="gql-col gql-vars">
+                <div className="gql-bar"><span className="muted small">{tr("http.gqlVariables")}</span></div>
+                <CodeField lang="json" className="body-code" value={req.gqlVars} placeholder={'{ "id": 1 }'} onChange={(v) => patch({ gqlVars: v })} check={jsonIssue} />
+              </div>
+            </div>
+          )}
+          {reqTab === "Options" && mqKind && <MqOptionsEditor kind={mqKind} o={req.mq} onChange={patchMq} />}
+          {reqTab === "Options" && req.kind === "grpc" && <GrpcOptionsEditor o={req.grpc} onChange={patchGrpc} />}
+          {reqTab === "Message" && req.kind === "grpc" && (
+            <div className="ws-compose">
+              <GrpcMethodBar o={req.grpc} onChange={patchGrpc} services={grpcSvcs} loading={grpcLoading} onLoad={() => void loadGrpc()} />
+              <div className="gql-bar">
+                <span className="muted small">{grpcMethod?.clientStreaming ? tr("http.grpcStreamHint") : tr("http.grpcBodyHint")}</span>
+                <span className="grow" />
+                <button className="ghost-sm" disabled={!grpcMethod} onClick={() => void insertGrpcTemplate()} title={tr("http.grpcTemplateTitle")}><WandSparkles /> {tr("http.grpcTemplate")}</button>
+                <button className="ghost-sm" disabled={!bodyIsJson} onClick={() => formatBody(false)}><Sparkles /> {tr("http.formatJson")}</button>
+              </div>
+              <CodeField lang="json" className="body-code" value={req.body} placeholder={'{ "name": "{{name}}" }'} onChange={(v) => patch({ body: v })} check={jsonIssue} />
+            </div>
+          )}
+          {reqTab === "Message" && req.kind !== "grpc" && (
+            <div className="ws-compose">
+              {mqKind && <MqTargetBar kind={mqKind} o={req.mq} onChange={patchMq} loadTopics={mqKind === "kafka" ? loadTopics : undefined} />}
+              <div className="gql-bar">
+                <div className="ax-seg" role="radiogroup">
+                  <button role="radio" aria-checked={!wsBinary} className={!wsBinary ? "on" : ""} onClick={() => setWsBinary(false)}>{tr("http.wsText")}</button>
+                  <button role="radio" aria-checked={wsBinary} className={wsBinary ? "on" : ""} onClick={() => setWsBinary(true)}>{tr("http.wsBinary")}</button>
+                </div>
+                <span className="muted small">{tr("http.wsComposeHint")}</span>
+                <span className="grow" />
+                <button className="ghost-sm" disabled={!bodyIsJson} onClick={() => formatBody(false)}><Sparkles /> {tr("http.formatJson")}</button>
+                {/* Hàng đợi tin: nút Gửi tin nằm ở thanh trên (như Gửi của HTTP), không lặp lại ở đây. */}
+                {!mqKind && <button className="primary" disabled={ws.state !== "open" || !req.body} onClick={() => void sendWs()}><Send /> {tr("http.send")} <span className="kbd">Ctrl+↵</span></button>}
+              </div>
+              <CodeField lang={wsBinary ? "text" : "json"} className="body-code" value={req.body} placeholder={wsBinary ? "aGVsbG8=" : '{ "type": "ping" }'} onChange={(v) => patch({ body: v })} />
+            </div>
+          )}
+          {reqTab === "Body" && req.kind === "soap" && (
+            <div className="soap-editor">
+              <div className="gql-bar">
+                <div className="ax-seg" role="radiogroup">
+                  {(["1.1", "1.2"] as const).map((v) => (
+                    <button key={v} role="radio" aria-checked={req.soapVersion === v} className={req.soapVersion === v ? "on" : ""}
+                      onClick={() => v !== req.soapVersion && patch({ soapVersion: v, body: switchSoapVersion(req.body, v) })}>SOAP {v}</button>
+                  ))}
+                </div>
+                <span className="muted small">SOAPAction</span>
+                <VarField className="soap-action" value={req.soapAction} placeholder="http://tempuri.org/Method" onChange={(v) => patch({ soapAction: v })} />
+                <span className="grow" />
+                <button className="ghost-sm" title={tr("http.soapWsdlTitle")} onClick={() => setWsdlOpen(true)}><FileSearch /> WSDL…</button>
+                <button className="ghost-sm" onClick={() => void insertEnvelope()}><FileCode /> {tr("http.soapEnvelope")}</button>
+                <button className="ghost-sm" disabled={!req.body.trim()} onClick={() => patch({ body: formatXml(req.body) })}><Sparkles /> {tr("http.soapFormatXml")}</button>
+              </div>
+              <CodeField lang="xml" className="body-code" value={req.body} onChange={(v) => patch({ body: v })} />
+            </div>
+          )}
+          {reqTab === "Body" && req.kind === "http" && (
             BODYLESS.has(req.method) ? (
               <div className="empty">{tr("http.sendsNoRequestBody", { method: req.method })}</div>
             ) : (
@@ -1565,9 +1992,73 @@ function TabView({ tab }: { tab: Tab }) {
       {/* live="prev": lúc kéo chỉ đổi style.height của phần request, thả chuột mới chốt state. */}
       <Splitter axis="y" live="prev" min={90} max={2000} onResize={(d) => setReqH((h) => h + d)} onReset={() => setReqH(REQ_H)} />
 
-      <ResponsePane resp={resp} sending={sending} resTab={resTab} setResTab={setResTab} tabId={tab.id} api={respApi} />
+      {mqKind
+        ? <WsLog msgs={mq.msgs} onClear={mq.clear} state={mq.state} labels={mqLabels} />
+        : req.kind === "ws"
+        ? <WsLog msgs={ws.msgs} onClear={ws.clear} state={ws.state} />
+        : <ResponsePane resp={resp} sending={sending} resTab={resTab} setResTab={setResTab} tabId={tab.id} api={respApi} />}
     </div>
     </VarsCtx.Provider>
+  );
+}
+
+/** Schema GraphQL đã lấy trong phiên, theo URL (mở lại tab cùng endpoint không phải lấy lại). */
+const schemaCache = new Map<string, GraphQLSchema>();
+
+/** Nạp WSDL (GET qua Rust, không CORS) → chọn operation → điền envelope mẫu + SOAPAction + địa chỉ dịch vụ. */
+function WsdlModal({ initialUrl, insecure, timeoutSecs, savedId, onPick, onClose }: {
+  initialUrl: string;
+  insecure: boolean;
+  timeoutSecs: number;
+  savedId: string | null;
+  onPick: (op: WsdlOperation) => void;
+  onClose: () => void;
+}) {
+  const tr = useT();
+  const [url, setUrl] = useState(initialUrl);
+  const [ops, setOps] = useState<WsdlOperation[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const load = async () => {
+    if (busy || !url.trim()) return;
+    setBusy(true);
+    setErr("");
+    try {
+      const r = await sendHttp({ method: "GET", url: substitute(url.trim(), effectiveVars(savedId)), headers: [], body: null, insecure, timeoutSecs });
+      if (r.status >= 400) throw new Error(`HTTP ${r.status} ${r.statusText}`);
+      const list = parseWsdl(r.body, new DOMParser());
+      if (!list.length) throw new Error(tr("http.soapNoOps"));
+      setOps(list);
+    } catch (e) {
+      setOps(null);
+      setErr(httpErrText(errText(e)));
+    } finally {
+      setBusy(false);
+    }
+  };
+  // Mở hộp là nạp luôn URL gợi ý.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (initialUrl) void load(); }, []);
+  return (
+    <Modal title={tr("http.soapWsdlTitle")} onClose={onClose} width={680}>
+      <div className="toolbar">
+        <input className="grow" value={url} placeholder="https://example.com/Service.asmx?wsdl" onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void load()} autoFocus />
+        <button className="primary" aria-busy={busy} disabled={!busy && !url.trim()} onClick={() => void load()}>{busy ? <Spinner /> : <Download />} {tr("http.soapLoadWsdl")}</button>
+      </div>
+      {err && <div className="error-box pre">{err}</div>}
+      {ops && (
+        <div className="wsdl-ops" onKeyDown={(e) => listNav(e, { row: ".wsdl-op" })}>
+          {ops.map((o) => (
+            <div key={`${o.name}|${o.version}`} className="wsdl-op" tabIndex={0} onClick={() => onPick(o)} onKeyDown={(e) => rowKey(e, { Enter: () => onPick(o) })}>
+              <FileCode />
+              <span className="grow ellipsis">{o.name}</span>
+              <span className="muted small ellipsis" title={o.soapAction}>{o.soapAction}</span>
+              <span className="badge">SOAP {o.version}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </Modal>
   );
 }
 
@@ -1609,6 +2100,8 @@ function SaveModal({ initialName, onSave, onClose }: { initialName: string; onSa
 /** Hành động từ khung response lên tab (ref ổn định → ResponsePane memo không vẽ lại khi gõ). */
 interface RespApi {
   saveVar: (path: string) => void;
+  /** Lưu response hiện tại thành ví dụ Mock của request (chuyển sang tab Mock). */
+  saveExample: () => void;
   /** "vào thư mục" / "vào environment X" / "vào biến chung" — gợi ý trong menu chuột phải. */
   scopeLabel: string;
 }
@@ -1665,6 +2158,9 @@ const ResponsePane = memo(function ResponsePane({ resp, sending, resTab, setResT
   const text = useMemo(() => {
     if (!resp) return "";
     if (isJson && mode !== "raw") return JSON.stringify(parsed!.v, null, 2);
+    // XML (SOAP, API XML) ≤ 2MB: chế độ Đẹp thụt lề thẻ.
+    if (mode === "pretty" && resp.body.length <= 2_000_000 && /^\s*</.test(resp.body)
+      && resp.headers.some(([k, v]) => k.toLowerCase() === "content-type" && /xml/i.test(v))) return formatXml(resp.body);
     return resp.body;
   }, [resp, parsed, isJson, mode]);
   const pick = (v: ResView) => { setView(v); localStorage.setItem(RES_VIEW_KEY, v); };
@@ -1741,10 +2237,13 @@ const ResponsePane = memo(function ResponsePane({ resp, sending, resTab, setResT
           )}
           {resp ? (
             <span className="res-meta">
-              <span className={`res-badge sb-${Math.floor(resp.status / 100)}`}>{resp.status} {resp.statusText}</span>
+              <span className={`res-badge sb-${resp.grpc ? grpcBadgeGroup(resp.grpc.code) : Math.floor(resp.status / 100)}`} title={resp.grpc ? `gRPC ${resp.grpc.code}` : undefined}>
+                {resp.grpc ? resp.statusText : `${resp.status} ${resp.statusText}`}
+              </span>
               <span className="muted small">{resp.timeMs} ms · {fmtSize(resp.bodyBytes)}</span>
               <button className="icon-btn" title={tr("http.copyResponse")} aria-label={tr("http.copyResponse")} disabled={!text} onClick={() => void copyText(text)}><Copy /></button>
               <button className="icon-btn" title={tr("http.saveResponse")} aria-label={tr("http.saveResponse")} onClick={() => void saveFile()}><Download /></button>
+              {!resp.grpc && <button className="icon-btn" title={tr("http.mockSaveExample")} aria-label={tr("http.mockSaveExample")} onClick={() => api.current.saveExample()}><BookmarkPlus /></button>}
             </span>
           ) : (
             <span className="muted small">{sending ? tr("http.sending") : tr("http.notSent")}</span>
@@ -1752,7 +2251,7 @@ const ResponsePane = memo(function ResponsePane({ resp, sending, resTab, setResT
         </div>
         {fileMsg && resp && <div className="muted small pad res-file-msg">{fileMsg}</div>}
         {!resp ? (
-          sending ? <Loading label={tr("http.waitingForResponse")} /> : <div className="empty">{tr("http.clickSendToSendTheRequest")}</div>
+          sending ? <Loading variant="wait" label={tr("http.waitingForResponse")} /> : <div className="empty">{tr("http.clickSendToSendTheRequest")}</div>
         ) : resTab === "Body" ? (
           <>
             {resp.truncated && <div className="muted small pad">{tr("http.responseTooLargeShowingFirst", { p: fmtSize(8 * 1024 * 1024) })}</div>}
@@ -1785,12 +2284,15 @@ function HttpRoot() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   useEffect(purgeTabState, []);
-  return <TabbedLayout appId="http" Sidebar={Sidebar} TabView={TabView} empty={<HttpEmpty />} />;
+  return <><MockSync /><TabbedLayout appId="http" Sidebar={Sidebar} TabView={TabView} empty={<HttpEmpty />} /></>;
 }
 
 const httpApp: AppModule = {
   View: HttpRoot,
-  commands: () => [{ id: "http.new", group: "HTTP", title: t("http.newRequest"), hint: "Ctrl+N", run: () => newRequest() }],
+  commands: () => [
+    { id: "http.new", group: "HTTP", title: t("http.newRequest"), hint: "Ctrl+N", run: () => newRequest() },
+    ...OTHER_KINDS.map((k) => ({ id: `http.new-${k}`, group: "HTTP", title: t(KIND_NEW[k]), run: () => newRequest({ kind: k }) })),
+  ],
 };
 
 function HttpEmpty() {
@@ -1799,7 +2301,10 @@ function HttpEmpty() {
     <Welcome
       app="http"
       subtitle={tr("http.sendRealRequestsViaRustNo")}
-      actions={<button className="primary" onClick={() => newRequest()}><Plus /> {tr("http.newRequest")}</button>}
+      actions={<>
+        <button className="primary" onClick={() => newRequest()}><Plus /> {tr("http.newRequest")}</button>
+        {OTHER_KINDS.map((k) => <button key={k} onClick={() => newRequest({ kind: k })}>{KIND_ICON[k]} {KIND_LABEL[k]}</button>)}
+      </>}
     />
   );
 }

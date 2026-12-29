@@ -120,3 +120,33 @@ describe("máy script QuickJS (không eval, không thấy app)", () => {
     expect(getVars().no).toBeUndefined();
   });
 });
+
+describe("pm.expect kiểu chai", () => {
+  beforeAll(async () => { await loadScriptEngine(); });
+  const run = async (code: string) => (await runScript(code, { status: 200, headers: [], body: '{"items":[1,2],"name":"An","n":5}' })).tests;
+
+  it("a/an, not, lengthOf, match, oneOf, keys, empty, exist, at.least", async () => {
+    const tests = await run(`
+      pm.test("a", () => pm.expect(json.items).to.be.an("array"));
+      pm.test("a2", () => pm.expect(json.name).to.be.a("string").and.to.equal("An"));
+      pm.test("not", () => pm.expect(json.n).to.not.equal(4));
+      pm.test("len", () => pm.expect(json.items).to.have.lengthOf(2));
+      pm.test("match", () => pm.expect(json.name).to.match(/^A/));
+      pm.test("oneOf", () => pm.expect(json.n).to.be.oneOf([4, 5]));
+      pm.test("keys", () => pm.expect(json).to.have.keys("items", "name"));
+      pm.test("empty", () => pm.expect([]).to.be.empty);
+      pm.test("exist", () => pm.expect(json.name).to.exist);
+      pm.test("least", () => pm.expect(json.n).to.be.at.least(5));
+      pm.test("status", () => pm.expect(pm.response).to.have.status(200));
+    `);
+    expect(tests.filter((x) => !x.ok)).toEqual([]);
+    expect(tests).toHaveLength(11);
+  });
+  it("trượt có thông báo rõ, kể cả với not", async () => {
+    const tests = await run(`
+      pm.test("type", () => pm.expect(json.n).to.be.a("string"));
+      pm.test("neg", () => pm.expect(json.n).to.not.equal(5));
+    `);
+    expect(tests.map((x) => x.msg)).toEqual(["expected 5 to be a string", "expected 5 not to equal 5"]);
+  });
+});

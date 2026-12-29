@@ -1,42 +1,182 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-30T04:45:00Z",
+  "generatedAt": "2026-12-28T09:00:29Z",
   "title": "Design System: DevStation",
   "extensions": {
     "colorMeta": {
-      "canvas": { "role": "neutral", "displayName": "Night Canvas", "tonalRamp": ["#010409", "#0d1117", "#161b22", "#21262d", "#30363d", "#484f58", "#6e7681", "#8b949e"] },
-      "surface": { "role": "neutral", "displayName": "Panel Slate" },
-      "raised": { "role": "neutral", "displayName": "Raised Slate" },
-      "well": { "role": "neutral", "displayName": "Well Black (light: white)" },
-      "line": { "role": "neutral", "displayName": "Hairline" },
-      "ink": { "role": "neutral", "displayName": "Ink" },
-      "ink-muted": { "role": "neutral", "displayName": "Ink Muted" },
-      "primary": { "role": "primary", "displayName": "Commit Blue", "tonalRamp": ["#051d4d", "#0c2d6b", "#0d419d", "#1158c7", "#1f6feb", "#388bfd", "#58a6ff", "#a5d6ff"] },
-      "accent": { "role": "primary", "displayName": "Focus Blue" },
-      "selection": { "role": "primary", "displayName": "Selection Wash" },
-      "tab-marker": { "role": "secondary", "displayName": "Tab Coral" },
-      "ok": { "role": "signal", "displayName": "Ok Green", "tonalRamp": ["#04260f", "#033a16", "#0f5323", "#196c2e", "#2ea043", "#3fb950", "#56d364", "#aff5b4"] },
-      "warn": { "role": "signal", "displayName": "Caution Amber", "tonalRamp": ["#341a00", "#4b2900", "#693e00", "#845306", "#9e6a03", "#bb8009", "#d29922", "#f8e3a1"] },
-      "danger": { "role": "signal", "displayName": "Alarm Red", "tonalRamp": ["#490202", "#67060c", "#8e1519", "#b62324", "#da3633", "#f85149", "#ff7b72", "#ffdcd7"] }
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Night Canvas",
+        "tonalRamp": [
+          "#010409",
+          "#0d1117",
+          "#161b22",
+          "#21262d",
+          "#30363d",
+          "#484f58",
+          "#6e7681",
+          "#8b949e"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Panel Slate"
+      },
+      "raised": {
+        "role": "neutral",
+        "displayName": "Raised Slate"
+      },
+      "well": {
+        "role": "neutral",
+        "displayName": "Well Black (light: white)"
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink"
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Ink Muted"
+      },
+      "primary": {
+        "role": "primary",
+        "displayName": "Commit Blue",
+        "tonalRamp": [
+          "#051d4d",
+          "#0c2d6b",
+          "#0d419d",
+          "#1158c7",
+          "#1f6feb",
+          "#388bfd",
+          "#58a6ff",
+          "#a5d6ff"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Focus Blue"
+      },
+      "selection": {
+        "role": "primary",
+        "displayName": "Selection Wash"
+      },
+      "tab-marker": {
+        "role": "secondary",
+        "displayName": "Tab Coral"
+      },
+      "ok": {
+        "role": "signal",
+        "displayName": "Ok Green",
+        "tonalRamp": [
+          "#04260f",
+          "#033a16",
+          "#0f5323",
+          "#196c2e",
+          "#2ea043",
+          "#3fb950",
+          "#56d364",
+          "#aff5b4"
+        ]
+      },
+      "warn": {
+        "role": "signal",
+        "displayName": "Caution Amber",
+        "tonalRamp": [
+          "#341a00",
+          "#4b2900",
+          "#693e00",
+          "#845306",
+          "#9e6a03",
+          "#bb8009",
+          "#d29922",
+          "#f8e3a1"
+        ]
+      },
+      "danger": {
+        "role": "signal",
+        "displayName": "Alarm Red",
+        "tonalRamp": [
+          "#490202",
+          "#67060c",
+          "#8e1519",
+          "#b62324",
+          "#da3633",
+          "#f85149",
+          "#ff7b72",
+          "#ffdcd7"
+        ]
+      }
     },
     "typographyMeta": {
-      "title": { "displayName": "Title", "purpose": "Single-page screen headings with the app icon." },
-      "body": { "displayName": "Body", "purpose": "Default for everything: buttons, inputs, list rows." },
-      "secondary": { "displayName": "Secondary", "purpose": "Status bar, hints, Output log." },
-      "label": { "displayName": "Label", "purpose": "Pane title strips, side heads, field captions." },
-      "tag": { "displayName": "Tag", "purpose": "DEV / STAGING / PROD environment tags." },
-      "mono": { "displayName": "Mono", "purpose": "Code, paths, SHAs, commands, data only." }
+      "title": {
+        "displayName": "Title",
+        "purpose": "Single-page screen headings with the app icon."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default for everything: buttons, inputs, list rows."
+      },
+      "secondary": {
+        "displayName": "Secondary",
+        "purpose": "Status bar, hints, Output log."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Pane title strips, side heads, field captions."
+      },
+      "tag": {
+        "displayName": "Tag",
+        "purpose": "DEV / STAGING / PROD environment tags."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Code, paths, SHAs, commands, data only."
+      }
     },
     "shadows": [
-      { "name": "float", "value": "0 8px 24px #010409cc", "purpose": "Picker menu, context menu, toast." },
-      { "name": "overlay", "value": "0 12px 48px #000a", "purpose": "Modal dialogs." },
-      { "name": "launcher", "value": "0 16px 48px #010409cc, 0 0 0 1px #30363d80", "purpose": "Ctrl+G launcher box." },
-      { "name": "focus-ring", "value": "0 0 0 2px var(--accent)", "purpose": "Keyboard :focus-visible only." }
+      {
+        "name": "float",
+        "value": "0 8px 24px #010409cc",
+        "light": "0 8px 24px #8c959f40",
+        "purpose": "Picker menu, menu chuột phải, gợi ý SQL, toast."
+      },
+      {
+        "name": "overlay",
+        "value": "0 12px 48px #000a",
+        "light": "0 12px 48px #1f232866",
+        "purpose": "Modal."
+      },
+      {
+        "name": "launcher",
+        "value": "0 16px 48px #010409cc, 0 0 0 1px #30363d80",
+        "purpose": "Launcher Ctrl+Space."
+      },
+      {
+        "name": "focus-ring",
+        "value": "0 0 0 2px var(--accent)",
+        "purpose": "Chỉ :focus-visible (bàn phím)."
+      }
     ],
     "motion": [
-      { "name": "control-state", "value": "background .12s, border-color .12s", "purpose": "Button hover/press." },
-      { "name": "spinner", "value": "spin .7s linear infinite", "purpose": "The one loading spinner." },
-      { "name": "progress", "value": "width .2s", "purpose": "Progress bar fill." }
+      {
+        "name": "control-state",
+        "value": "background .12s, border-color .12s",
+        "purpose": "Button hover/press."
+      },
+      {
+        "name": "spinner",
+        "value": "spin .7s linear infinite",
+        "purpose": "The one loading spinner."
+      },
+      {
+        "name": "progress",
+        "value": "width .2s",
+        "purpose": "Progress bar fill."
+      }
     ],
     "breakpoints": []
   },
@@ -117,16 +257,61 @@
       "Mọi nút có chữ đều có icon lucide đứng trước."
     ],
     "rules": [
-      { "name": "The One Blue Rule", "body": "Mỗi màn hình chỉ có một khối xanh đặc: nút hành động chính. Lựa chọn đang bật (segmented, tab) dùng nền chọn trung tính hoặc gạch chân, không dùng nền xanh đặc.", "section": "colors" },
-      { "name": "The Red Means Danger Rule", "body": "Đỏ chỉ cho lỗi và PROD. Cảnh báo / thành công một phần dùng vàng. Hỏi xác nhận dùng `confirmDialog`, không dùng khung đỏ.", "section": "colors" },
-      { "name": "The No Decorative Dot Rule", "body": "Chấm màu chỉ khi phản ánh trạng thái thật (tunnel chạy / dừng). Host, kết nối dùng icon trung tính + nhãn chữ DEV / STAGING / PROD.", "section": "colors" },
-      { "name": "The Tabular Rule", "body": "`body { font-variant-numeric: tabular-nums }` — số đổi không làm chữ nhảy; nhãn nút đổi trạng thái dùng `<Swap>` để giữ bề rộng.", "section": "typography" },
-      { "name": "The Mono Is Data Rule", "body": "Monospace chỉ cho mã / đường dẫn / lệnh / dữ liệu, không dùng làm \"phong cách kỹ thuật\" cho chữ thường.", "section": "typography" },
-      { "name": "The No Layout Shift Rule", "body": "Đổi giá trị không đổi bố cục: Picker có `min-width` theo mục dài nhất, nhãn nút đổi trạng thái chồng bằng `<Swap>`, vùng tiến trình giữ chỗ.", "section": "layout" },
-      { "name": "The Hidden Tab Rule", "body": "Tab ẩn dùng `content-visibility: hidden`, không `display: none`; mỗi tab là `memo` để chuyển tab không vẽ lại.", "section": "layout" },
-      { "name": "The Flat At Rest Rule", "body": "Khung, pane, card không có bóng. Bóng chỉ khi một lớp nổi lên trên lớp khác.", "section": "elevation" },
-      { "name": "The Square Container Rule", "body": "Thứ gì chứa thứ khác thì vuông; thứ gì bấm hoặc gõ được thì bo 3px. Không có ngoại lệ \"card bo góc\".", "section": "shapes" },
-      { "name": "The No Side Stripe Rule", "body": "Không dùng sọc màu 2px+ bên cạnh dòng / khung làm điểm nhấn (trừ dấu hiệu chọn / PROD dạng inset 2px của hàng sidebar).", "section": "shapes" }
+      {
+        "name": "The One Blue Rule",
+        "body": "Mỗi màn hình chỉ có một khối xanh đặc: nút hành động chính. Lựa chọn đang bật (segmented, tab) dùng nền chọn trung tính hoặc gạch chân, không dùng nền xanh đặc.",
+        "section": "colors"
+      },
+      {
+        "name": "The Red Means Danger Rule",
+        "body": "Đỏ chỉ cho lỗi và PROD. Cảnh báo / thành công một phần dùng vàng. Hỏi xác nhận dùng `confirmDialog`, không dùng khung đỏ.",
+        "section": "colors"
+      },
+      {
+        "name": "The No Decorative Dot Rule",
+        "body": "Chấm màu chỉ khi phản ánh trạng thái thật (tunnel chạy / dừng). Host, kết nối dùng icon trung tính + nhãn chữ DEV / STAGING / PROD.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "`body { font-variant-numeric: tabular-nums }` — số đổi không làm chữ nhảy; nhãn nút đổi trạng thái dùng `<Swap>` để giữ bề rộng.",
+        "section": "typography"
+      },
+      {
+        "name": "The Mono Is Data Rule",
+        "body": "Monospace chỉ cho mã / đường dẫn / lệnh / dữ liệu, không dùng làm \"phong cách kỹ thuật\" cho chữ thường.",
+        "section": "typography"
+      },
+      {
+        "name": "The No Layout Shift Rule",
+        "body": "Đổi giá trị không đổi bố cục: Picker có bề rộng cố định (enum ngắn vừa mục dài nhất, còn lại 24ch; danh sách động dùng `width=\"fixed\"`), chữ dài cắt …, nhãn nút đổi trạng thái chồng bằng `<Swap>`, vùng tiến trình giữ chỗ.",
+        "section": "layout"
+      },
+      {
+        "name": "The Hidden Tab Rule",
+        "body": "Tab ẩn dùng `content-visibility: hidden`, không `display: none`; mỗi tab là `memo` để chuyển tab không vẽ lại.",
+        "section": "layout"
+      },
+      {
+        "name": "The Flat At Rest Rule",
+        "body": "Khung, pane, card không có bóng. Bóng chỉ khi một lớp nổi lên trên lớp khác.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Glass Frame Rule",
+        "body": "Hiệu ứng kính (Mica / Acrylic, chỉ Windows 11, `src/store/glass.ts`, `:root[data-glass]`) chỉ áp cho KHUNG: sidebar, status bar, màn hình chính, thanh kéo sidebar. Vùng làm việc (thanh tab, nội dung tab, bảng, ô soạn) giữ nền đặc. Biến: `--glass` = `color-mix(in srgb, var(--bg) 35%, transparent)` (sáng 40%), `--glass-line` viền tóc (`#ffffff14` / `#00000014`), `--glass-hover` nền rê chuột (`#ffffff0f` / `#0000000d`). Phần mờ do Windows vẽ — không dùng `backdrop-filter`.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Square Container Rule",
+        "body": "Thứ gì chứa thứ khác thì vuông; thứ gì bấm hoặc gõ được thì bo 3px. Không có ngoại lệ \"card bo góc\".",
+        "section": "shapes"
+      },
+      {
+        "name": "The No Side Stripe Rule",
+        "body": "Không dùng sọc màu 2px+ bên cạnh dòng / khung làm điểm nhấn (trừ dấu hiệu chọn / PROD dạng inset 2px của hàng sidebar).",
+        "section": "shapes"
+      }
     ],
     "dos": [
       "Do dùng biến CSS (`var(--bg-1)`, `var(--line)`…) cho mọi màu nền/viền/chữ — theme sáng chỉ đổi biến.",
@@ -134,7 +319,18 @@
       "Do giữ khung vuông, nút / ô nhập bo 3px.",
       "Do để lỗi tại chỗ (`.error-box`), cảnh báo bằng vàng, xác nhận bằng `confirmDialog`.",
       "Do gắn PROD bằng nhãn chữ + nền đỏ nhạt + hỏi lại trước thao tác ghi.",
-      "Do dùng một cột giữa ≤760px + nhãn trên trường cho màn hình một trang dạng form."
+      "Do dùng một cột giữa ≤760px + nhãn trên trường cho màn hình một trang dạng form.",
+      "Do dựng màn hình chào của app bằng `<Welcome>` (`src/shell/Welcome.tsx`: `<AppIcon>` + tên + một dòng mô tả + hàng nút); màn hình chính PDF/Editor (`.pdf-home`) cũng dùng `<AppIcon>`.",
+      "Do gắn môi trường bằng `EnvTag` / `EnvPicker` (`src/shell/env.tsx`) — mọi app dùng ba mức DEV / STAGING / PROD.",
+      "Do để `.error-box` tự vẽ icon cảnh báo (CSS `::before`), không chèn icon trong JSX.",
+      "Do ghi phím tắt mới vào bảng chung `ShortcutsSheet` (F1).",
+      "Giá trị: chỉ dùng màu, cỡ chữ (9 / 10 / 11 / 12 / 13 / 14px, tiêu đề 1.5em), khoảng cách (4 / 6 / 8 / 12 / 16px), bo góc (0 / 3px / 2em) và bóng (`--shadow-float`, `--shadow-overlay`) đã khai báo ở trên; màu luôn qua biến CSS. Giá trị mới dùng ở ≥2 chỗ → thêm biến + ghi vào tệp này.",
+      "Thành phần dùng chung (tái sử dụng trước khi tạo mới): `Modal`, `confirmDialog`, `Picker`, `Combo`, `ContextMenu`, `Loading` / `Spinner`, `Swap`, `Splitter`, `TabbedLayout`, `copyText` (toast), `listNav` / `rowKey`, `AppIcon` — đều ở `src/shell/`; lớp CSS chung ở `src/styles.css` (`.pane`, `.side-item`, `.tree-row`, `.toolbar`, `.form`, `.field`, `.error-box`, `.env-tag` / `.prod-tag`, `.badge`).",
+      "Trạng thái bắt buộc cho mỗi thành phần tương tác: bình thường, rê chuột (`--bg-3`), đang chọn (`--sel`; hàng PROD đang chọn giữ sắc đỏ + vạch trong 2px), focus bàn phím (`:focus-visible` vòng 2px `--accent`; phần tử không phải `button` thì có `role` + `tabIndex={0}` + Enter/Space), vô hiệu (mờ 0.5, nút chính/nguy hiểm chuyển xám), đang tải (`<Spinner />` thay icon NGAY TRÊN nút vừa bấm + `aria-busy` trên nút — nút vẫn khoá nhưng không mờ / không xám; không dựng dòng \"đang chạy…\" riêng trên thanh công cụ; `<Loading />` cho vùng), lỗi (`.error-box` tại chỗ), trống (`.empty` hoặc `muted small pad` trong sidebar).",
+      "Chân form / hộp thoại: `[Thử kết nối]` bên trái, khoảng giãn, rồi `[Xoá]` (khi đang sửa) · `[Huỷ]` · `[nút chính]` — nút Huỷ luôn đứng TRƯỚC nút chính, nút chính luôn cuối cùng.",
+      "PROD: mọi hàng thuộc PROD (kể cả con của thư mục PROD) tô nền đỏ nhạt (`.prod`), có nhãn chữ; thao tác ghi lên PROD hỏi bằng `confirmDialog` (không dùng khung đỏ báo lỗi).",
+      "Cỡ cửa sổ: app desktop, cửa sổ tối thiểu 960×600 — không có mốc màn hình di động. Dưới ~1100px: sidebar thu gọn được (Ctrl+B), các cột kéo giãn bằng `Splitter` và nhớ kích thước; màn hình form một cột giữ tối đa 760px; hàng nút dùng `flex-wrap`. Trong thanh có `flex-wrap`, phần tử co giãn dùng `flex: 1 1 auto` + `min-width: 0` — KHÔNG `flex-basis: 0` (trình duyệt coi nó rộng 0 nên không đẩy nút xuống dòng → chữ đè lên nút, lỗi toolbar DB 12/2026). Nút chuyển chế độ (`.ax-seg`), nhãn trạng thái/badge không bẻ dòng (`white-space: nowrap`); nhóm nút cùng hàng gói trong một khối để rớt dòng cả nhóm. Kiểm bố cục hẹp bằng `SHOOT_W=1000 node scripts/readme-shots/shoot.mjs …`.",
+      "Chữ hiển thị: câu hướng dẫn / thông báo viết câu thường, ngắn, nói rõ việc gì xảy ra và làm gì tiếp; thuật ngữ kỹ thuật giữ tiếng Anh (Commit, Tunnel, HOSTS…); mọi chuỗi qua `tr()` + có ở cả `en.json` / `vi.json`. Tiếng Việt: ngày giờ `dd/MM/yyyy HH:mm` (`toLocaleString()` theo ngôn ngữ đang chọn), số dùng dấu chấm ngăn hàng nghìn và dấu phẩy thập phân, tiền tệ `1.234.000 ₫`; số luôn `tabular-nums`."
     ],
     "donts": [
       "Don't đặt cứng mã màu của theme tối (vd. `#010409`) trong quy tắc dùng chung — theme sáng sẽ hỏng.",

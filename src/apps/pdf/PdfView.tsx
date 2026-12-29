@@ -10,7 +10,7 @@ import { t, useT, type TKey } from "../../store/lang";
 import { Picker } from "../../shell/Picker";
 import { ContextMenu, type CtxItem } from "../../shell/ContextMenu";
 import { Splitter, useSplitSize } from "../../shell/Resizable";
-import { Loading, Spinner } from "../../shell/Loading";
+import { Loading, Skeleton, Spinner } from "../../shell/Loading";
 import { confirmDialog } from "../../shell/confirm";
 import { copyText } from "../../shell/clipboard";
 import { listNav, rowKey } from "../../shell/listNav";
@@ -688,7 +688,7 @@ function Outline({ pdf, link }: { pdf: PDFDocumentProxy; link: Ctx["link"] }) {
   const tr = useT();
   const [items, setItems] = useState<OutlineNode[] | null | undefined>(undefined);
   useEffect(() => { let a = true; void pdf.getOutline().then((o) => { if (a) setItems(o as OutlineNode[] | null); }).catch(() => a && setItems(null)); return () => { a = false; }; }, [pdf]);
-  if (items === undefined) return <Loading variant="row" />;
+  if (items === undefined) return <Skeleton kind="tree" rows={8} />;
   if (!items?.length) return <div className="muted pdf-side-empty">{tr("pdf.noOutline")}</div>;
   return (
     <div className="side-list" onKeyDown={(e) => listNav(e, { row: ".pdf-outline-row" })}>

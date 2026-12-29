@@ -1,7 +1,7 @@
-import { memo, useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import "./settings.css";
 import { invoke } from "@tauri-apps/api/core";
-import { Bot, Cable, Copy, Eye, EyeOff, RefreshCw, Check, ExternalLink, FlaskConical, KeyRound, Languages, Palette, Plus, Save, Trash2, TriangleAlert, Upload, Download } from "lucide-react";
+import { Archive, Bot, Cable, Copy, Droplet, FolderOpen, Info, Keyboard, Layers, RotateCw, ScrollText, SunMoon, Eye, EyeOff, RefreshCw, Check, ExternalLink, FlaskConical, KeyRound, Languages, Palette, Plus, Save, Trash2, TriangleAlert, Upload, Download } from "lucide-react";
 import type { AppId, AppModule } from "../types";
 import { appById } from "../registry";
 import { confirmDialog } from "../../shell/confirm";
@@ -12,7 +12,10 @@ import { launchApp } from "../../shell/windows";
 import { exportConfig, importConfig } from "../../shell/configTransfer";
 import { copyText } from "../../shell/clipboard";
 import { Swap } from "../../shell/Swap";
-import { setTheme, useTheme } from "../../store/theme";
+import { checkForUpdate, openUpdateModal, useAppVersion, useUpdateState } from "../../shell/updater";
+import { openShortcutsSheet } from "../../shell/ShortcutsSheet";
+import { ACCENTS, setAccent, setCustomAccent, setThemePref, useAccent, useAccentCustom, useThemePref, type Accent, type ThemePref } from "../../store/theme";
+import { setGlass, useGlass, type GlassMode } from "../../store/glass";
 import { setLang, t, useLang, useT, type TKey } from "../../store/lang";
 import { useWorkbench } from "../../store/workbench";
 import { AI_PROVIDERS, providerOf, readAiEntries, writeAiEntries, type AiEntry } from "../../store/ai";
@@ -20,13 +23,14 @@ import { AI_PROVIDERS, providerOf, readAiEntries, writeAiEntries, type AiEntry }
 /* App Settings — cấu hình dùng chung của cả project. Mỗi nhóm ghi rõ app nào dùng tới.
    Key / mật khẩu nằm trong kho mật khẩu của hệ điều hành (keyring), KHÔNG trả về giao diện: UI chỉ biết "đã lưu / chưa". */
 
-type Section = "general" | "translate" | "ai" | "mcp";
+type Section = "general" | "translate" | "ai" | "mcp" | "about";
 
-const SECTIONS: { id: Section; icon: ReactNode; title: TKey; usedBy: AppId[] | "all" }[] = [
+const SECTIONS: { id: Section; icon: ReactNode; title: TKey; usedBy: AppId[] | "all" | null }[] = [
   { id: "general", icon: <Palette />, title: "settings.general", usedBy: "all" },
   { id: "translate", icon: <Languages />, title: "settings.translate", usedBy: ["translate", "vtrans"] },
   { id: "ai", icon: <Bot />, title: "settings.ai", usedBy: ["vtrans"] },
   { id: "mcp", icon: <Cable />, title: "settings.mcp", usedBy: ["db", "redis", "ssh", "http"] },
+  { id: "about", icon: <Info />, title: "settings.about", usedBy: null },
 ];
 
 const openUrl = (url: string) => invoke("pdf_open_url", { url }).catch(() => {});
@@ -74,11 +78,12 @@ function SettingsView() {
       <div className="set-main">
         <div className="set-box">
           <h2>{cur.icon} {tr(cur.title)}</h2>
-          <UsedBy apps={cur.usedBy} />
+          {cur.usedBy && <UsedBy apps={cur.usedBy} />}
           {sec === "general" && <GeneralSection />}
           {sec === "translate" && <TranslateSection />}
           {sec === "ai" && <AiSection />}
           {sec === "mcp" && <McpSection />}
+          {sec === "about" && <AboutSection />}
         </div>
       </div>
     </div>
@@ -144,7 +149,7 @@ function McpSection() {
         <div className="toolbar">
           <code className="set-mcp-token mono">{masked}</code>
           <button onClick={() => setShow((v) => !v)}>{show ? <EyeOff /> : <Eye />}<Swap on={show} a={tr("settings.mcpHide")} b={tr("settings.mcpShow")} /></button>
-          <button onClick={() => void copyText(st.token)}><Copy />Copy</button>
+          <button onClick={() => void copyText(st.token, { secret: true })}><Copy />Copy</button>
           <button disabled={busy} onClick={() => void confirmDialog({ message: tr("settings.mcpRegenAsk") }).then((ok) => { if (ok) void apply(st.enabled, true); })}><RefreshCw />{tr("settings.mcpRegen")}</button>
         </div>
       </div>
@@ -164,9 +169,78 @@ function McpSection() {
 
 /* ───────── Chung ───────── */
 
+/** Một nhóm cài đặt: tiêu đề nhỏ + thẻ chứa các dòng. */
+function SetGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="set-group">
+      <h3 className="set-group-title">{title}</h3>
+      <div className="set-card">{children}</div>
+    </section>
+  );
+}
+
+/** Một dòng: icon · tên + mô tả · điều khiển bên phải; `children` = phần mở rộng bên dưới (thẻ theme, ô màu…). */
+function SetRow({ icon, title, desc, control, children }: { icon: ReactNode; title: string; desc?: ReactNode; control?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="set-row">
+      <span className="set-row-ic">{icon}</span>
+      <div className="set-row-text">
+        <div className="set-row-title">{title}</div>
+        {desc && <div className="set-row-desc">{desc}</div>}
+      </div>
+      {control && <div className="set-row-ctl">{control}</div>}
+      {children && <div className="set-row-body">{children}</div>}
+    </div>
+  );
+}
+
+const ACCENT_LABEL: Record<Accent, TKey> = {
+  blue: "settings.accentBlue", purple: "settings.accentPurple", pink: "settings.accentPink",
+  orange: "settings.accentOrange", teal: "settings.accentTeal", gray: "settings.accentGray", custom: "settings.accentCustom",
+};
+type PresetAccent = Exclude<Accent, "custom">;
+
+/** Màu tuỳ chỉnh: ô tròn cầu vồng (mở bảng chọn màu của Windows) + ô chọn màu + ô mã hex. */
+function AccentCustom({ on }: { on: boolean }) {
+  const tr = useT();
+  const hex = useAccentCustom();
+  const pick = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState(hex);
+  useEffect(() => setText(hex), [hex]);
+  const commit = (v: string) => {
+    const h = (v.startsWith("#") ? v : `#${v}`).trim();
+    if (/^#[0-9a-f]{6}$/i.test(h)) setCustomAccent(h);
+    else setText(hex);
+  };
+  return (
+    <>
+      <button role="radio" aria-checked={on} aria-label={tr("settings.accentCustom")} title={tr("settings.accentCustom")}
+        className={`accent-dot accent-custom${on ? " on" : ""}`} style={on ? { background: hex } : undefined}
+        onClick={() => { if (on) pick.current?.click(); else setCustomAccent(hex); }}>
+        {on && <Check />}
+      </button>
+      <span className="accent-custom-edit">
+        <span className="muted small">{tr("settings.accentCustom")}</span>
+        <input ref={pick} type="color" className="accent-picker" value={hex} aria-label={tr("settings.accentCustom")}
+          onChange={(e) => setCustomAccent(e.target.value)} />
+        <input className="mono accent-hex" value={text} spellCheck={false} maxLength={7} aria-label="Hex"
+          onChange={(e) => setText(e.target.value)} onBlur={(e) => commit(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") commit((e.target as HTMLInputElement).value); if (e.key === "Escape") setText(hex); }} />
+      </span>
+    </>
+  );
+}
+
+/** Ảnh thu nhỏ một theme (màu cố định của theme đó, không theo theme đang dùng). */
+function ThemePreview({ kind }: { kind: "light" | "dark" }) {
+  return <span className={`theme-prev tp-${kind}`}><span className="tp-side"><i /><i /><i /></span><span className="tp-main"><i /><i /><i /><b /></span></span>;
+}
+
 function GeneralSection() {
   const tr = useT();
-  const theme = useTheme();
+  const pref = useThemePref();
+  const accent = useAccent();
+  const customHex = useAccentCustom();
   const lang = useLang();
   const [msg, setMsg] = useState("");
   const run = async (f: () => Promise<string | null | boolean>) => {
@@ -178,33 +252,131 @@ function GeneralSection() {
       setMsg(errOf(e));
     }
   };
+  const themes: { id: ThemePref; label: string }[] = [
+    { id: "light", label: tr("settings.themeLight") },
+    { id: "dark", label: tr("settings.themeDark") },
+    { id: "system", label: tr("settings.themeSystem") },
+  ];
   return (
     <>
-      <div className="vt-row">
-        <div className="field">
-          <span className="field-cap">{tr("settings.theme")}</span>
-          <div className="ax-seg" role="radiogroup">
-            <button role="radio" aria-checked={theme === "dark"} className={theme === "dark" ? "on" : ""} onClick={() => setTheme("dark")}>{tr("shell.darkTheme")}</button>
-            <button role="radio" aria-checked={theme === "light"} className={theme === "light" ? "on" : ""} onClick={() => setTheme("light")}>{tr("shell.lightTheme")}</button>
+      <SetGroup title={tr("settings.themeColor")}>
+        <SetRow icon={<SunMoon />} title={tr("settings.theme")} desc={tr("settings.themeDesc")}>
+          <div className="theme-cards" role="radiogroup" aria-label={tr("settings.theme")}>
+            {themes.map((t) => (
+              <button key={t.id} role="radio" aria-checked={pref === t.id} className={`theme-card${pref === t.id ? " on" : ""}`} onClick={() => setThemePref(t.id)}>
+                {t.id === "system"
+                  ? <span className="tp-system"><ThemePreview kind="light" /><ThemePreview kind="dark" /></span>
+                  : <ThemePreview kind={t.id} />}
+                <span className="theme-card-label">{pref === t.id && <Check />}{t.label}</span>
+              </button>
+            ))}
           </div>
-        </div>
-        <div className="field">
-          <span className="field-cap">{tr("settings.language")}</span>
-          <div className="ax-seg" role="radiogroup">
+        </SetRow>
+        <SetRow icon={<Droplet />} title={tr("settings.accent")} desc={tr("settings.accentDesc")} control={<span className="muted small">{tr(ACCENT_LABEL[accent])}{accent === "custom" ? ` · ${customHex.toUpperCase()}` : ""}</span>}>
+          <div className="accent-row" role="radiogroup" aria-label={tr("settings.accent")}>
+            {(Object.keys(ACCENTS) as PresetAccent[]).map((a) => (
+              <button key={a} role="radio" aria-checked={accent === a} aria-label={tr(ACCENT_LABEL[a])} title={tr(ACCENT_LABEL[a])}
+                className={`accent-dot${accent === a ? " on" : ""}`} style={{ background: ACCENTS[a].primary }} onClick={() => setAccent(a)}>
+                {accent === a && <Check />}
+              </button>
+            ))}
+            <AccentCustom on={accent === "custom"} />
+          </div>
+        </SetRow>
+        <GlassRow />
+      </SetGroup>
+      <SetGroup title={tr("settings.groupInterface")}>
+        <SetRow icon={<Languages />} title={tr("settings.language")} desc={tr("settings.languageDesc")} control={
+          <div className="ax-seg" role="radiogroup" aria-label={tr("settings.language")}>
             <button role="radio" aria-checked={lang === "en"} className={lang === "en" ? "on" : ""} onClick={() => setLang("en")}>English</button>
             <button role="radio" aria-checked={lang === "vi"} className={lang === "vi" ? "on" : ""} onClick={() => setLang("vi")}>Tiếng Việt</button>
           </div>
+        } />
+      </SetGroup>
+      <SetGroup title={tr("settings.groupData")}>
+        <SetRow icon={<Archive />} title={tr("settings.backup")} desc={tr("settings.backupHint")}>
+          <div className="toolbar">
+            <button onClick={() => void run(exportConfig)}><Download />{tr("shell.exportConfigToFile")}</button>
+            <button onClick={() => void run(importConfig)}><Upload />{tr("shell.importConfigFromFile")}</button>
+          </div>
+          {msg && <div className="webtr-msg webtr-ok"><Check />{msg}</div>}
+        </SetRow>
+      </SetGroup>
+    </>
+  );
+}
+
+function GlassRow() {
+  const tr = useT();
+  const { mode, win11 } = useGlass();
+  if (win11 === null || win11 === undefined) return null; // chưa dò xong
+  // Mica / Acrylic chỉ có trên Windows 11 → Windows 10 chỉ hiện dòng giải thích, không có lựa chọn.
+  if (!win11) return <SetRow icon={<Layers />} title={tr("settings.glass")} desc={tr("settings.glassNeedWin11")} />;
+  const opts: { id: GlassMode; label: string }[] = [
+    { id: "off", label: tr("settings.glassOff") },
+    { id: "auto", label: tr("settings.glassAuto") },
+    { id: "mica", label: "Mica" },
+    { id: "acrylic", label: "Acrylic" },
+  ];
+  return (
+    <SetRow icon={<Layers />} title={tr("settings.glass")} desc={tr("settings.glassHint")} control={
+      <div className="ax-seg" role="radiogroup" aria-label={tr("settings.glass")}>
+        {opts.map((o) => (
+          <button key={o.id} role="radio" aria-checked={mode === o.id} className={mode === o.id ? "on" : ""} onClick={() => setGlass(o.id)}>{o.label}</button>
+        ))}
+      </div>
+    } />
+  );
+}
+
+/* ───────── Giới thiệu ───────── */
+
+const REPO_URL = "https://github.com/thang997/devkit";
+
+function AboutSection() {
+  const tr = useT();
+  const v = useAppVersion();
+  const up = useUpdateState();
+  const [dir, setDir] = useState("");
+  useEffect(() => { void invoke<string>("app_data_dir").then(setDir, () => {}); }, []);
+  const status =
+    up.kind === "checking" ? tr("settings.updChecking")
+    : up.kind === "none" ? tr("settings.updNone")
+    : up.kind === "downloading" ? tr("settings.updDownloading", { v: up.update.version, pct: up.total ? Math.round((up.done / up.total) * 100) : 0 })
+    : up.kind === "ready" ? tr("settings.updReady", { v: up.update.version })
+    : up.kind === "installing" ? tr("settings.updInstalling")
+    : up.kind === "error" ? up.message
+    : tr("settings.updIdle");
+  const busy = up.kind === "checking" || up.kind === "downloading" || up.kind === "installing";
+  return (
+    <>
+      <div className="about-head">
+        <img className="about-logo" src="/favicon.png" alt="" />
+        <div className="about-info">
+          <div className="about-name">Dev Kit</div>
+          <div>{tr("settings.aboutTagline")}</div>
+          <div className="muted small">{v ? tr("settings.aboutVersion", { v }) : tr("settings.aboutDevBuild")}</div>
+          <div className="muted small">{tr("settings.aboutCopyright")}</div>
+          <div className="toolbar">
+            <button onClick={() => void openUrl(REPO_URL)}><ExternalLink />{tr("settings.aboutGithub")}</button>
+          </div>
         </div>
       </div>
-      <div className="field">
-        <span className="field-cap">{tr("settings.backup")}</span>
-        <div className="webtr-msg">{tr("settings.backupHint")}</div>
-        <div className="toolbar">
-          <button onClick={() => void run(exportConfig)}><Download />{tr("shell.exportConfigToFile")}</button>
-          <button onClick={() => void run(importConfig)}><Upload />{tr("shell.importConfigFromFile")}</button>
-        </div>
-        {msg && <div className="webtr-msg webtr-ok"><Check />{msg}</div>}
-      </div>
+      <SetGroup title={tr("settings.updates")}>
+        <SetRow icon={<Download />} title={tr("settings.updates")} desc={<>{tr("settings.updatesDesc")}<div className={up.kind === "error" ? "set-bad" : up.kind === "ready" || up.kind === "none" ? "about-ok" : ""}>{status}</div></>} control={
+          up.kind === "ready"
+            ? <button className="primary" onClick={openUpdateModal}><RotateCw />{tr("settings.restartToUpdate")}</button>
+            : <button disabled={busy} onClick={() => void checkForUpdate(true)}>{busy ? <Spinner /> : <RefreshCw />}{tr("settings.checkUpdates")}</button>
+        } />
+        <SetRow icon={<ScrollText />} title={tr("settings.whatsNew")} desc={tr("settings.whatsNewDesc")}
+          control={<button onClick={() => void openUrl(`${REPO_URL}/releases`)}><ExternalLink />{tr("settings.openReleases")}</button>} />
+        <SetRow icon={<Keyboard />} title={tr("settings.shortcuts")} desc={tr("settings.shortcutsDesc")}
+          control={<button onClick={openShortcutsSheet}><Keyboard />{tr("settings.showShortcuts")}</button>} />
+      </SetGroup>
+      <SetGroup title={tr("settings.groupFiles")}>
+        <SetRow icon={<FolderOpen />} title={tr("settings.dataDir")} desc={<span className="mono">{dir}</span>}
+          control={<button onClick={() => void invoke("app_open_data_dir").catch(() => {})}><FolderOpen />{tr("settings.openFolder")}</button>} />
+      </SetGroup>
     </>
   );
 }
@@ -218,6 +390,8 @@ function KeyField(p: {
   has: boolean | null; onSave: (k: string) => Promise<void>; onForget: () => Promise<void>; placeholder: string; getUrl?: string; status?: ReactNode;
   /** Có thì hiện nút Kiểm tra: `typed` = key đang gõ (chưa lưu), null = key đã lưu. */
   onTest?: (typed: string | null) => void; testing?: boolean; testDisabled?: boolean;
+  /** Có thì hiện nút Copy key khi đã lưu. */
+  onCopy?: () => Promise<void>;
 }) {
   const tr = useT();
   const [val, setVal] = useState("");
@@ -243,6 +417,7 @@ function KeyField(p: {
         <div className="vt-inline">
           <span className="set-saved"><KeyRound />{tr("settings.keySaved")}</span>
           {p.onTest && <button disabled={p.testing || p.testDisabled} onClick={() => p.onTest!(null)}>{p.testing ? <Spinner /> : <FlaskConical />}{tr("settings.test")}</button>}
+          {p.onCopy && <button onClick={() => void p.onCopy!().catch((e) => setErr(errOf(e)))}><Copy />{tr("settings.copyKey")}</button>}
           {p.status}
           <span className="grow" />
           <button onClick={() => void p.onForget()}><Trash2 />{tr("settings.forgetKey")}</button>
@@ -349,6 +524,10 @@ const AiRow = memo(function AiRow({ e, has, onChange, onRemove, onKey }: {
         testing={testing}
         testDisabled={e.provider === "custom" && !base}
         onSave={async (k) => { await invoke("ai_key_save", { id: e.id, key: k }); setTest(null); onKey(); }}
+        onCopy={async () => {
+          try { await copyText(await invoke<string>("ai_key_reveal", { id: e.id }), { secret: true }); }
+          catch (err) { throw new Error(errOf(err) === "__NO_KEY__" ? tr("settings.testNoKey") : errOf(err)); }
+        }}
         onForget={async () => {
           if (!(await confirmDialog({ title: tr("settings.forgetTitle", { name: p.name }), message: tr("settings.forgetAi"), confirmLabel: tr("settings.forgetKey"), danger: true }))) return;
           await invoke("ai_key_forget", { id: e.id }).catch(() => {});

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { Clock, Download, RotateCw, X } from "lucide-react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Modal } from "./Modal";
-import { Spinner } from "./Loading";
+import { Progress, Spinner } from "./Loading";
 import { t, useT } from "../store/lang";
 
 /**
@@ -168,7 +168,7 @@ export function UpdateHost() {
             {upd.body && <pre className="sql-preview mono" style={{ maxHeight: 200, overflow: "auto", whiteSpace: "pre-wrap" }}>{upd.body}</pre>}
             {s.kind === "downloading" && (
               <div>
-                <div className={`update-bar${s.total ? "" : " indeterminate"}`}><div style={s.total ? { width: `${Math.min(100, (s.done / s.total) * 100)}%` } : undefined} /></div>
+                <Progress value={s.total ? s.done / s.total : null} />
                 <div className="muted small">{tr("shell.downloadingInBackground")}</div>
               </div>
             )}

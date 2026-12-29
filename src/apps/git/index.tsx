@@ -14,10 +14,10 @@ import { Picker } from "../../shell/Picker";
 import { ContextMenu, type CtxItem } from "../../shell/ContextMenu";
 import { Modal } from "../../shell/Modal";
 import { Splitter, useSplitSize } from "../../shell/Resizable";
-import { Loading, Spinner } from "../../shell/Loading";
+import { Loading, Skeleton, Spinner } from "../../shell/Loading";
 import { rowKey } from "../../shell/listNav";
 import { git, errText, type Branch, type Commit, type FileChange, type GitAccount, type RemoteOp, type Status } from "./api";
-import { CommitView, FileDiff } from "./DiffParts";
+import { CommitSkeleton, CommitView, FileDiff } from "./DiffParts";
 import { Archive, ArchiveRestore, ArrowDownToLine, ArrowUpFromLine, Check, Cloud, CloudDownload, Copy, Download, Ellipsis, ExternalLink, EyeOff, FolderGit2, FolderOpen, GitBranch, GitBranchPlus, GitCommitHorizontal, GitMerge, History, LogIn, LogOut, Minus, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Settings, Trash2, Undo2, Upload, X } from "lucide-react";
 import { joinMessage, splitMessage, SUMMARY_LIMIT, syncState } from "./sync";
 import { useIgnoreWs } from "./diffPrefs";
@@ -1102,8 +1102,8 @@ function RepoView({ tab }: { tab: Tab }) {
         <Splitter axis="x" live="prev" min={240} max={600} onResize={(d) => setChangesW((w) => w + d)} onReset={() => setChangesW(300)} />
         <div className="pane">
           {!selected ? <div className="git-diff-empty muted">{tr(leftTab === "history" ? "git.pickACommit" : "git.pickAFile")}</div>
-            : selected.type === "commit" ? (diff ? <CommitView text={diff} commit={selected.commit} onCopy={copyHash} /> : <Loading />)
-            : <FileDiff text={diff} title={`${selected.file.orig ? `${selected.file.orig} → ` : ""}${selected.file.path}`} loading={<Loading />} />}
+            : selected.type === "commit" ? (diff ? <CommitView text={diff} commit={selected.commit} onCopy={copyHash} /> : <CommitSkeleton commit={selected.commit} />)
+            : <FileDiff text={diff} title={`${selected.file.orig ? `${selected.file.orig} → ` : ""}${selected.file.path}`} loading={<Skeleton kind="text" rows={14} />} />}
         </div>
       </div>
 
@@ -1340,7 +1340,7 @@ const HistoryList = memo(function HistoryList({
       <div style={{ height: start * rowH }} />
       {rows}
       <div style={{ height: (n - end) * rowH }} />
-      {!loaded && !n && <Loading variant="row" />}
+      {!loaded && !n && <Skeleton rows={10} />}
       {loaded && !n && <div className="muted small pad">{tr("git.noCommitsYet")}</div>}
       {onMore && <div ref={sentinel} className="history-sentinel">{busy && <Loading variant="row" />}</div>}
     </div>

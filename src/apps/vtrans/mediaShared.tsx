@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { CircleCheck, CircleSlash, Copy, Download, FileVideo, FolderOpen, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { copyText } from "../../shell/clipboard";
-import { Spinner } from "../../shell/Loading";
+import { Progress, Spinner } from "../../shell/Loading";
 import { t, useT } from "../../store/lang";
 
 /* Phần dùng chung của tool Video → Audio và Speech → Text: dò ffmpeg, chọn / kéo-thả file (chép vào thư mục tạm),
@@ -390,7 +390,7 @@ export function BusyRow({ busy, onCancel }: { busy: Busy | null; onCancel: () =>
     <>
       <div className="ax-progress">
         <div className="ax-progress-label"><Spinner /> {busy.label}{busy.ratio != null && ` ${Math.round(busy.ratio * 100)}%`}</div>
-        <div className={`update-bar${busy.ratio == null ? " indeterminate" : ""}`}><div style={{ width: `${Math.round((busy.ratio ?? 1) * 100)}%` }} /></div>
+        <Progress value={busy.ratio} />
       </div>
       <button className="danger" onClick={onCancel}><X />{tr("vtrans.axCancel")}</button>
     </>

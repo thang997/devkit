@@ -1,7 +1,8 @@
 //! API key của các dịch vụ AI (Gemini, DeepSeek, Groq, OpenRouter…) — cấu hình ở app Settings; Video Translate dùng để dịch phụ đề (`ai_translate`), sau này agent.
 //!
-//! Key nằm trong kho mật khẩu của hệ điều hành (keyring service `"DevStation AI"`, tài khoản = id mục cấu hình), KHÔNG
-//! bao giờ trả về giao diện: UI chỉ biết "đã lưu / chưa", và nhờ Rust kiểm tra (`ai_key_test` gọi `GET <base>/models`).
+//! Key nằm trong kho mật khẩu của hệ điều hành (keyring service `"DevStation AI"`, tài khoản = id mục cấu hình). UI thường
+//! chỉ biết "đã lưu / chưa" và nhờ Rust kiểm tra (`ai_key_test` gọi `GET <base>/models`); ngoại lệ duy nhất là nút Copy key
+//! ở Settings (`ai_key_reveal`, chỉ cửa sổ app settings gọi được).
 //! Thông tin không bí mật của mục (nhà cung cấp, tên, base URL, model) giữ ở localStorage phía UI.
 
 use serde::Serialize;
@@ -39,6 +40,12 @@ pub fn ai_key_save(id: String, key: String) -> Result<(), String> {
 #[tauri::command]
 pub fn ai_key_has(ids: Vec<String>) -> Vec<bool> {
     ids.iter().map(|id| key_of(id).is_some()).collect()
+}
+
+/// Lấy key đã lưu — CHỈ cho nút Copy key ở Settings (không hiện ra giao diện, thông báo copy che key).
+#[tauri::command]
+pub fn ai_key_reveal(id: String) -> Result<String, String> {
+    key_of(&id).ok_or_else(|| "__NO_KEY__".to_string())
 }
 
 #[tauri::command]

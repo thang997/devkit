@@ -13,7 +13,7 @@ import { ContextMenu, type CtxItem } from "../../shell/ContextMenu";
 import { confirmDialog } from "../../shell/confirm";
 import { listNav, rowKey } from "../../shell/listNav";
 import { useLang, useT } from "../../store/lang";
-import { Loading, Spinner } from "../../shell/Loading";
+import { Loading, Skeleton, Spinner } from "../../shell/Loading";
 import { sftp, errText, isPermDenied, sshRmrf, stageFile, sudoFs, unstageFile, type FsDriver, type SftpCfg, type SftpEntry, type SftpPreview } from "./api";
 import { crumbs, fmtMtime, matchName } from "./sftpFormat";
 
@@ -585,7 +585,7 @@ export const SftpPanel = memo(function SftpPanel({
   if (opening) {
     return (
       <div className="sftp-panel">
-        <Loading label={tr("ssh.connectingSftp")} />
+        <Loading variant="wait" label={tr("ssh.connectingSftp")} />
       </div>
     );
   }
@@ -708,7 +708,7 @@ export const SftpPanel = memo(function SftpPanel({
       {err && <div className="error-box pre sftp-err">{err}</div>}
 
       {loading ? (
-        <Loading />
+        <Skeleton rows={10} />
       ) : (
       <div
         ref={listRef}
