@@ -117,9 +117,3 @@ npm run app:dev      # chạy app (Vite cổng 1430)
 npm test             # vitest
 npm run app:build    # build bộ cài cho nền tảng đang chạy
 ```
-
-Ảnh chụp màn hình trong README được sinh tự động bằng dữ liệu giả: chạy `npm run dev`, rồi `node scripts/readme-shots/shoot.mjs` (cần Chrome hoặc Edge) → `docs/screenshots/`.
-
-Kiến trúc, quy ước giao diện và ghi chú từng app: xem [`CLAUDE.md`](CLAUDE.md) và `src/apps/<app>/CLAUDE.md`.
-
-> Tên nội bộ: **DevStation** — dùng cho bộ cài, `devstation.exe`, thư mục dữ liệu `%LOCALAPPDATA%\DevStation`, keyring.
