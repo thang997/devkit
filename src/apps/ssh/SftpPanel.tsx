@@ -1,3 +1,4 @@
+import { Empty } from "../../shell/Empty";
 import { Swap } from "../../shell/Swap";
 import { copyText } from "../../shell/clipboard";
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -157,7 +158,7 @@ const SftpRow = memo(function SftpRow({ e, sel, time, api }: { e: SftpEntry; sel
       onContextMenu={(ev) => api.current.menu(ev, e)}
     >
       <FileIcon entry={e} />
-      <span className="grow ellipsis">{e.name}</span>
+      <span className="grow ellipsis" title={time ? `${e.name} · ${time}` : e.name}>{e.name}</span>
       <span className="muted small sftp-size">{e.kind === "dir" ? "" : human(e.size)}</span>
       <span className="muted small sftp-time ellipsis" title={e.mtime}>{time}</span>
     </div>
@@ -739,7 +740,7 @@ export const SftpPanel = memo(function SftpPanel({
             </div>
           )}
         </div>
-        {!entries.length && <div className="muted small pad">{tr("ssh.emptyFolder")}</div>}
+        {!entries.length && <Empty size="sm" icon={<FolderOpen />} title={tr("ssh.emptyFolder")} />}
         {entries.length > 0 && !shown.length && <div className="muted small pad">{tr("ssh.noFileMatches", { q: filter.trim() })}</div>}
         {shown.map((e) =>
           renaming === e.name ? (

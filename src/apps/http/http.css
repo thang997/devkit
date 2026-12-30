@@ -110,6 +110,21 @@
 .kv-add:hover { color: var(--fg); border-color: #8b949e; background: none; }
 
 .res-meta { display: flex; align-items: center; gap: 8px; flex: none; white-space: nowrap; }
+/* Nhãn trạng thái response MỘT khối: [200 OK │ 124 ms │ 867 B] — màu theo nhóm mã (--c), thời gian/kích thước chữ thường. */
+.res-stat { --c: var(--muted); display: inline-flex; align-items: center; white-space: nowrap; font-size: 12px; line-height: 20px;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); border-radius: 3px; background: color-mix(in srgb, var(--c) 12%, transparent); }
+.res-stat > * { padding: 0 8px; }
+.res-stat > b { color: var(--c); font-weight: 700; }
+.res-stat > span { color: var(--fg); border-left: 1px solid color-mix(in srgb, var(--c) 35%, transparent); }
+.res-stat.sb-2 { --c: var(--ok); }
+.res-stat.sb-3 { --c: var(--accent); }
+.res-stat.sb-4 { --c: var(--warn); }
+.res-stat.sb-5 { --c: var(--danger); }
+/* Breadcrumb thư mục › request phía trên thanh gửi. */
+.req-crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 6px 10px 0; font-size: 12px; color: var(--muted); }
+.req-crumbs .crumb { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 220px; }
+.req-crumbs .crumb.cur { color: var(--fg); font-weight: 600; max-width: none; flex: 0 1 auto; }
+.req-crumbs .crumb-sep { flex: none; width: 12px; height: 12px; opacity: .6; }
 /* Thanh Body/Headers của response: nút chuyển Cây/Đẹp/Gốc không bẻ dòng, ô tìm co lại khi hẹp. */
 .res-pane > .subtabs { min-width: 0; }
 .res-views { flex: none; flex-wrap: nowrap; white-space: nowrap; }
@@ -124,6 +139,13 @@
 
 .res-hv { word-break: break-all; }
 
+/* Ô lọc cây collection (kiểu ô tìm host của SSH): icon · ô nhập · số khớp · nút X. */
+.http-filter { display: flex; align-items: center; gap: 6px; margin: 4px 8px 4px 10px; padding: 0 4px 0 8px; height: 28px;
+  background: var(--bg-1); border: 1px solid var(--line); border-radius: 3px; color: var(--muted); }
+.http-filter:focus-within { border-color: var(--accent); }
+.http-filter input { flex: 1; min-width: 0; border: 0; background: none; padding: 0; font-size: 12px; }
+.http-filter input:focus { border: 0; }
+.http-filter .icon-btn { flex: none; }
 .http-msg { display: flex; gap: 6px; align-items: flex-start; white-space: pre-line; }
 
 .http-msg > span { flex: 1; min-width: 0; }
@@ -136,7 +158,6 @@
 
 /* ── Thanh gửi gọn: [method][URL][env][Gửi Ctrl+↵][Lưu][⋯] ── */
 .send-bar { gap: 6px; }
-.send-bar .kbd { font-size: 10px; opacity: .75; font-weight: 500; margin-left: 2px; }
 .more-btn { padding: 3px 7px; }
 .more-btn.on { background: var(--line); }
 .env-pick .picker-btn { max-width: 190px; }

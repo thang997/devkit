@@ -93,6 +93,7 @@ let customHex = readCustom();
 
 function applyAccent() {
   const s = document.documentElement.style;
+  // Tab / tab con đang mở dùng nền --sel (như hàng sidebar) → tự theo màu nhấn.
   const names = ["--primary", "--primary-hover", "--accent", "--accent-dim", "--sel"];
   if (accent === "blue") { names.forEach((n) => s.removeProperty(n)); return; }
   const a: Palette = accent === "custom" ? derivePalette(customHex) : ACCENTS[accent];

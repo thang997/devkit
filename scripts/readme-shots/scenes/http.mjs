@@ -125,7 +125,7 @@ export const scenes = [
       await sleep(200);
       const send = await until(() => vis("button.primary").find((b) => /Send/.test(b.textContent)));
       click(send);
-      await until(() => vis(".res-badge").length);
+      await until(() => vis(".res-stat").length);
     `,
     wait: 800,
   },

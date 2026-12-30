@@ -107,14 +107,16 @@ const toCfg = (t: SavedTunnel): TunnelCfg => ({
  * DevKit khởi động. Cửa sổ SSH chỉ hiển thị/điều khiển: `syncRunningTunnels` + event `ssh-tunnel-state`.
  * `startTunnel` khi đang chạy = mở lại từ đầu (Rust giết tiến trình cũ, chờ nhả cổng rồi mở).
  */
-export async function startTunnel(id: string) {
+export async function startTunnel(id: string): Promise<boolean> {
   const t = tunnels.find((x) => x.id === id);
-  if (!t) return;
+  if (!t) return false;
   setRuntime(id, { status: "starting", msg: tr("ssh.opening") });
   try {
     await ssh.bgStart(toCfg(t));
+    return true;
   } catch (e) {
     setRuntime(id, { status: "error", msg: errText(e) });
+    return false;
   }
 }
 

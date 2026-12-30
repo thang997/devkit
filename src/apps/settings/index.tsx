@@ -1,6 +1,8 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import "./settings.css";
 import { invoke } from "@tauri-apps/api/core";
+import { AppWindow, ImageIcon, ImageOff, LayoutDashboard, PanelLeft, Rows3 } from "lucide-react";
+import { BLUR_MAX, DIM_MAX, clearHomeBg, pickHomeBg, setHomeBgLook, useHomeBg } from "../../store/homeBg";
 import { Archive, Bot, Cable, Copy, Droplet, FolderOpen, Info, Keyboard, Layers, RotateCw, ScrollText, SunMoon, Eye, EyeOff, RefreshCw, Check, ExternalLink, FlaskConical, KeyRound, Languages, Palette, Plus, Save, Trash2, TriangleAlert, Upload, Download } from "lucide-react";
 import type { AppId, AppModule } from "../types";
 import { appById } from "../registry";
@@ -16,6 +18,10 @@ import { checkForUpdate, openUpdateModal, useAppVersion, useUpdateState } from "
 import { openShortcutsSheet } from "../../shell/ShortcutsSheet";
 import { ACCENTS, setAccent, setCustomAccent, setThemePref, useAccent, useAccentCustom, useThemePref, type Accent, type ThemePref } from "../../store/theme";
 import { setGlass, useGlass, type GlassMode } from "../../store/glass";
+import { setDensity, useDensity } from "../../store/density";
+import { setHomeStyle, useHomeStyle } from "../../store/homeStyle";
+import { setRail, useRail } from "../../store/rail";
+import { setWinMode, useWinMode } from "../../store/winMode";
 import { setLang, t, useLang, useT, type TKey } from "../../store/lang";
 import { useWorkbench } from "../../store/workbench";
 import { AI_PROVIDERS, providerOf, readAiEntries, writeAiEntries, type AiEntry } from "../../store/ai";
@@ -242,6 +248,10 @@ function GeneralSection() {
   const accent = useAccent();
   const customHex = useAccentCustom();
   const lang = useLang();
+  const density = useDensity();
+  const homeStyle = useHomeStyle();
+  const railOn = useRail();
+  const winMode = useWinMode();
   const [msg, setMsg] = useState("");
   const run = async (f: () => Promise<string | null | boolean>) => {
     setMsg("");
@@ -284,12 +294,37 @@ function GeneralSection() {
           </div>
         </SetRow>
         <GlassRow />
+        <HomeBgRow />
       </SetGroup>
       <SetGroup title={tr("settings.groupInterface")}>
         <SetRow icon={<Languages />} title={tr("settings.language")} desc={tr("settings.languageDesc")} control={
           <div className="ax-seg" role="radiogroup" aria-label={tr("settings.language")}>
             <button role="radio" aria-checked={lang === "en"} className={lang === "en" ? "on" : ""} onClick={() => setLang("en")}>English</button>
             <button role="radio" aria-checked={lang === "vi"} className={lang === "vi" ? "on" : ""} onClick={() => setLang("vi")}>Tiếng Việt</button>
+          </div>
+        } />
+        <SetRow icon={<Rows3 />} title={tr("settings.density")} desc={tr("settings.densityDesc")} control={
+          <div className="ax-seg" role="radiogroup" aria-label={tr("settings.density")}>
+            <button role="radio" aria-checked={density === "comfortable"} className={density === "comfortable" ? "on" : ""} onClick={() => setDensity("comfortable")}>{tr("settings.densityComfortable")}</button>
+            <button role="radio" aria-checked={density === "compact"} className={density === "compact" ? "on" : ""} onClick={() => setDensity("compact")}>{tr("settings.densityCompact")}</button>
+          </div>
+        } />
+        <SetRow icon={<LayoutDashboard />} title={tr("settings.homeStyle")} desc={tr("settings.homeStyleDesc")} control={
+          <div className="ax-seg" role="radiogroup" aria-label={tr("settings.homeStyle")}>
+            <button role="radio" aria-checked={homeStyle === "dock"} className={homeStyle === "dock" ? "on" : ""} onClick={() => setHomeStyle("dock")}>{tr("settings.homeStyleDock")}</button>
+            <button role="radio" aria-checked={homeStyle === "dash"} className={homeStyle === "dash" ? "on" : ""} onClick={() => setHomeStyle("dash")}>{tr("settings.homeStyleDash")}</button>
+          </div>
+        } />
+        <SetRow icon={<PanelLeft />} title={tr("settings.rail")} desc={tr("settings.railDesc")} control={
+          <div className="ax-seg" role="radiogroup" aria-label={tr("settings.rail")}>
+            <button role="radio" aria-checked={railOn} className={railOn ? "on" : ""} onClick={() => setRail(true)}>{tr("settings.railOn")}</button>
+            <button role="radio" aria-checked={!railOn} className={!railOn ? "on" : ""} onClick={() => setRail(false)}>{tr("settings.railOff")}</button>
+          </div>
+        } />
+        <SetRow icon={<AppWindow />} title={tr("settings.winMode")} desc={tr("settings.winModeDesc")} control={
+          <div className="ax-seg" role="radiogroup" aria-label={tr("settings.winMode")}>
+            <button role="radio" aria-checked={winMode === "same"} className={winMode === "same" ? "on" : ""} onClick={() => setWinMode("same")}>{tr("settings.winModeSame")}</button>
+            <button role="radio" aria-checked={winMode === "separate"} className={winMode === "separate" ? "on" : ""} onClick={() => setWinMode("separate")}>{tr("settings.winModeSeparate")}</button>
           </div>
         } />
       </SetGroup>
@@ -326,6 +361,55 @@ function GlassRow() {
         ))}
       </div>
     } />
+  );
+}
+
+/** Ảnh nền màn hình chính: chọn / bỏ ảnh + làm tối, làm mờ (store/homeBg.ts, Rust homebg.rs). */
+function HomeBgRow() {
+  const tr = useT();
+  const { url, prefs } = useHomeBg();
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const pick = async () => {
+    setErr("");
+    setBusy(true);
+    try { await pickHomeBg(tr("settings.homeBgPick")); } catch (e) { setErr(errOf(e)); } finally { setBusy(false); }
+  };
+  const clear = async () => {
+    if (!(await confirmDialog({ message: tr("settings.homeBgRemoveAsk") }))) return;
+    setErr("");
+    try { await clearHomeBg(); } catch (e) { setErr(errOf(e)); }
+  };
+  const has = prefs.v > 0;
+  return (
+    <SetRow icon={<ImageIcon />} title={tr("settings.homeBg")} desc={tr("settings.homeBgDesc")} control={
+      <div className="toolbar">
+        {has && <button className="danger" onClick={() => void clear()}><ImageOff />{tr("settings.homeBgRemove")}</button>}
+        <button onClick={() => void pick()} disabled={busy}>{busy ? <Spinner /> : <FolderOpen />}{tr(has ? "settings.homeBgChange" : "settings.homeBgPick")}</button>
+      </div>
+    }>
+      {err && <div className="error-box">{err}</div>}
+      {has && (
+        <div className="homebg-edit">
+          <div className="homebg-prev" aria-hidden="true" style={{ ["--home-dim" as string]: prefs.dim }}>
+            {url && <div className="homebg-prev-img" style={{ backgroundImage: `url("${url}")`, filter: prefs.blur ? `blur(${prefs.blur / 4}px)` : undefined }} />}
+            <div className="homebg-prev-box" />
+          </div>
+          <div className="homebg-sliders">
+            <label className="homebg-slider">
+              <span>{tr("settings.homeBgDim")}</span>
+              <input type="range" min={0} max={DIM_MAX} step={0.05} value={prefs.dim} onChange={(e) => setHomeBgLook({ dim: Number(e.target.value) })} />
+              <span className="muted homebg-val">{Math.round(prefs.dim * 100)}%</span>
+            </label>
+            <label className="homebg-slider">
+              <span>{tr("settings.homeBgBlur")}</span>
+              <input type="range" min={0} max={BLUR_MAX} step={1} value={prefs.blur} onChange={(e) => setHomeBgLook({ blur: Number(e.target.value) })} />
+              <span className="muted homebg-val">{prefs.blur}px</span>
+            </label>
+          </div>
+        </div>
+      )}
+    </SetRow>
   );
 }
 

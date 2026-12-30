@@ -1,3 +1,6 @@
+import { Empty } from "../../shell/Empty";
+import { Hl } from "../../shell/Highlight";
+import { filterTree } from "./treeFilter";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Swap } from "../../shell/Swap";
@@ -7,7 +10,7 @@ import { JsonTree } from "../../shell/JsonTree";
 import { createPortal } from "react-dom";
 import "./http.css";
 import { copyText } from "../../shell/clipboard";
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { WandSparkles, Cable, Rabbit, RadioTower, Workflow, Ear, BookmarkPlus, ListChecks, Radio, ArrowLeftRight, FileCode, FileSearch, Network, Plug, Unplug, Waypoints, Check, ChevronDown, Square, Timer, ChevronRight, Copy, CopyPlus, CornerRightDown, Download, Ellipsis, FileInput, Folder, FolderInput, FolderOpen, FolderPlus, KeyRound, Layers, Link, Minimize2, PackageOpen, Pencil, Plus, Save, Search, Send, Settings2, ShieldAlert, ShieldOff, Sparkles, SquareTerminal, Trash2, TriangleAlert, X, Zap } from "lucide-react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import type { AppModule, Tab } from "../types";
@@ -161,8 +164,23 @@ function purgeTabState() {
   }
 }
 
+/** Request đã lưu theo id (đọc thẳng localStorage collections — dùng khi mở lại từ "Gần đây" của launcher). */
+function findSavedReq(id: string): ReqNode | null {
+  const find = (nodes: TreeNode[]): ReqNode | null => {
+    for (const n of nodes) {
+      if (n.kind === "req" && n.id === id) return n;
+      if (n.kind === "folder") { const r = find(n.children); if (r) return r; }
+    }
+    return null;
+  };
+  try { return find(JSON.parse(localStorage.getItem("devkit.http.collections") || "[]") as TreeNode[]); } catch { return null; }
+}
+
 function loadReq(tab: Tab): ReqState {
-  const p = tab.payload;
+  // Mở lại từ "Gần đây" (payload.fromRecent): payload là bản chụp lúc mở tab → lấy bản ĐANG LƯU của request (đã sửa sau đó
+  // thì không ra bản cũ / không bị coi là chưa lưu); request đã bị xoá thì dùng bản chụp.
+  const saved = tab.payload.fromRecent && typeof tab.payload.savedId === "string" ? findSavedReq(tab.payload.savedId) : null;
+  const p = saved ? { ...tab.payload, ...saved.req } : tab.payload;
   return withDefaults({
     method: String(p.method ?? "GET"),
     url: String(p.url ?? ""),
@@ -347,6 +365,10 @@ function Sidebar() {
   const [sel, setSel] = useState<string | null>(null);
   /** Đang kéo file từ ngoài vào sidebar (hiện vùng thả). */
   const [fileOver, setFileOver] = useState(false);
+  /** Ô lọc cây collection (theo tên / URL, bỏ dấu) — lọc phía UI, thư mục còn hàng khớp tự mở. */
+  const [q, setQ] = useState("");
+  const dq = useDeferredValue(q.trim());
+  const shown = useMemo(() => filterTree(tree, dq), [tree, dq]);
 
   const importPostmanFile = async () => {
     setMsg("");
@@ -478,14 +500,41 @@ function Sidebar() {
           <button className="icon-btn" title={tr("http.dismiss")} onClick={() => setMsg("")}><X /></button>
         </div>
       )}
-      {tree.length === 0 && <div className="muted small pad">{tr("http.nothingYetCreateAFolderOr")}</div>}
+      {tree.length > 0 && (
+        <div className="http-filter">
+          <Search />
+          <input
+            value={q}
+            placeholder={tr("http.filterTree")}
+            aria-label={tr("http.filterTree")}
+            spellCheck={false}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && q) { e.preventDefault(); e.stopPropagation(); setQ(""); }
+              else if (e.key === "ArrowDown") {
+                const row = e.currentTarget.closest(".side-list")?.querySelector<HTMLElement>(".tree .tree-row");
+                if (row) { e.preventDefault(); row.focus(); }
+              }
+            }}
+          />
+          {dq && <span className="match-count">{tr("http.matchCount", { n: shown.matched, total: shown.total })}</span>}
+          {q && <button className="icon-btn" title={tr("http.clearSearch")} aria-label={tr("http.clearSearch")} onClick={() => setQ("")}><X /></button>}
+        </div>
+      )}
+      {dq && tree.length > 0 && shown.nodes.length === 0 && (
+        <Empty size="sm" icon={<Search />} title={tr("http.noTreeMatch", { q: dq })} />
+      )}
+      {tree.length === 0 && (
+        <Empty size="sm" icon={<Send />} title={tr("http.emptyTreeTitle")} hint={tr("http.emptyTreeHint")}
+          action={<button onClick={() => setEditing(addFolder(null))}><FolderPlus />{tr("http.newFolder")}</button>} />
+      )}
       <div
         className="tree"
         onKeyDown={(e) => { listNav(e, { row: ".tree-row" }); }}
         onDragOver={(e) => { if (dragId) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }}
         onDrop={(e) => { if (dragId) { e.preventDefault(); moveNode(dragId, null, false); setDragId(null); } }}
       >
-        {tree.map((n) => <TreeRow key={n.id} node={n} depth={0} parent={null} inProd={false} editing={editing} sel={sel} dragId={dragId} api={treeApi} />)}
+        {shown.nodes.map((n) => <TreeRow key={n.id} node={n} depth={0} parent={null} inProd={false} editing={editing} sel={sel} dragId={dragId} hl={dq} api={treeApi} />)}
       </div>
       {menu && (
         <ContextMenu
@@ -611,7 +660,7 @@ function dndProps(node: TreeNode, into: boolean, isEditing: boolean, api: { curr
   };
 }
 
-function TreeName({ node, isEditing, api }: { node: TreeNode; isEditing: boolean; api: { current: TreeApi } }) {
+function TreeName({ node, isEditing, hl, api }: { node: TreeNode; isEditing: boolean; hl?: string; api: { current: TreeApi } }) {
   return isEditing ? (
     <input
       autoFocus
@@ -626,13 +675,13 @@ function TreeName({ node, isEditing, api }: { node: TreeNode; isEditing: boolean
       onClick={(e) => e.stopPropagation()}
     />
   ) : (
-    <span className="grow ellipsis">{node.name}</span>
+    <span className="grow ellipsis"><Hl text={node.name} q={hl} /></span>
   );
 }
 
 /** Dòng folder (memo): nhận id đang sửa/chọn/kéo để truyền xuống con; dòng request chỉ nhận cờ boolean. */
 const TreeRow = memo(function TreeRow({
-  node, depth, parent, inProd, editing, sel, dragId, api,
+  node, depth, parent, inProd, editing, sel, dragId, hl, api,
 }: {
   node: TreeNode;
   depth: number;
@@ -642,11 +691,13 @@ const TreeRow = memo(function TreeRow({
   editing: string | null;
   sel: string | null;
   dragId: string | null;
+  /** Chữ ô lọc để tô phần khớp (chuỗi → memo so được). */
+  hl: string;
   api: { current: TreeApi };
 }) {
   const tr = useT();
   if (node.kind === "req") {
-    return <ReqRow node={node} depth={depth} parent={parent} prod={inProd} isEditing={editing === node.id} isSel={sel === node.id} isDragging={dragId === node.id} api={api} />;
+    return <ReqRow node={node} depth={depth} parent={parent} prod={inProd} isEditing={editing === node.id} isSel={sel === node.id} isDragging={dragId === node.id} hl={hl} api={api} />;
   }
   const isEditing = editing === node.id;
   const prod = inProd || !!node.prod;
@@ -673,7 +724,7 @@ const TreeRow = memo(function TreeRow({
       >
         <span className="tree-caret">{node.open ? <ChevronDown /> : <ChevronRight />}</span>
         <span className="tree-icon">{node.open ? <FolderOpen /> : <Folder />}</span>
-        <TreeName node={node} isEditing={isEditing} api={api} />
+        <TreeName node={node} isEditing={isEditing} hl={hl} api={api} />
         {(() => { const n = Object.keys(node.vars ?? {}).length; return n ? (
           <button className="icon-btn folder-vars" title={tr("http.folderVarsCount", { n })} onClick={(e) => { e.stopPropagation(); api.current.openVars(node.id); }}><KeyRound /><span>{n}</span></button>
         ) : null; })()}
@@ -682,14 +733,14 @@ const TreeRow = memo(function TreeRow({
       </div>
       {node.open &&
         node.children.map((c) => (
-          <TreeRow key={c.id} node={c} depth={depth + 1} parent={node.id} inProd={prod} editing={editing} sel={sel} dragId={dragId} api={api} />
+          <TreeRow key={c.id} node={c} depth={depth + 1} parent={node.id} inProd={prod} editing={editing} sel={sel} dragId={dragId} hl={hl} api={api} />
         ))}
     </>
   );
 });
 
 /** Dòng request (memo, props nguyên thuỷ): đổi chọn / kéo chỉ vẽ lại dòng liên quan. */
-const ReqRow = memo(function ReqRow({ node, depth, parent, prod, isEditing, isSel, isDragging, api }: {
+const ReqRow = memo(function ReqRow({ node, depth, parent, prod, isEditing, isSel, isDragging, hl, api }: {
   node: ReqNode;
   depth: number;
   parent: string | null;
@@ -697,6 +748,7 @@ const ReqRow = memo(function ReqRow({ node, depth, parent, prod, isEditing, isSe
   isEditing: boolean;
   isSel: boolean;
   isDragging: boolean;
+  hl: string;
   api: { current: TreeApi };
 }) {
   return (
@@ -719,7 +771,7 @@ const ReqRow = memo(function ReqRow({ node, depth, parent, prod, isEditing, isSe
       title={node.req.url}
     >
       <span className={`method m-${badgeOf(asKind(node.req.kind), node.req.method)}`}>{badgeOf(asKind(node.req.kind), node.req.method)}</span>
-      <TreeName node={node} isEditing={isEditing} api={api} />
+      <TreeName node={node} isEditing={isEditing} hl={hl} api={api} />
     </div>
   );
 });
@@ -1193,15 +1245,7 @@ function TabView({ tab }: { tab: Tab }) {
 
 /** Mở request đã lưu theo id (từ bảng route của Mock server). */
 function openSavedById(id: string) {
-  const find = (nodes: TreeNode[]): ReqNode | null => {
-    for (const n of nodes) {
-      if (n.kind === "req" && n.id === id) return n;
-      if (n.kind === "folder") { const r = find(n.children); if (r) return r; }
-    }
-    return null;
-  };
-  const tree = JSON.parse(localStorage.getItem("devkit.http.collections") || "[]") as TreeNode[];
-  const n = find(tree);
+  const n = findSavedReq(id);
   if (n) openSavedRequest(n.id, n.name, n.req);
 }
 
@@ -1747,6 +1791,15 @@ function ReqTabView({ tab }: { tab: Tab }) {
   const urlIsCurl = looksLikeCurl(req.url);
   const mqLabels = useMemo(() => ({ open: tr("http.mqStateOpen"), connecting: tr("http.mqStateConnecting"), idle: tr("http.mqStateIdle"), empty: tr("http.mqEmpty") }), [tr]);
 
+  // Breadcrumb thư mục › request (chỉ request đã lưu) — tên đọc từ cây hiện tại nên đổi tên / chuyển thư mục là cập nhật.
+  const crumbs = useMemo(() => {
+    if (!savedId) return null;
+    const chain = folderChain(savedId, treeNow);
+    if (!chain) return null;
+    const node = (chain.length ? chain[chain.length - 1].children : treeNow).find((n) => n.id === savedId);
+    return { folders: chain.map((f) => f.name), name: node?.name ?? tab.title };
+  }, [savedId, treeNow, tab.title]);
+
   const headerCount = req.headers.filter((h) => h.on && h.name.trim()).length;
   const paramCount = parseQuery(req.url).params.length;
   const scriptSrc = scriptTab === "pre" ? req.preScript : req.script;
@@ -1764,6 +1817,17 @@ function ReqTabView({ tab }: { tab: Tab }) {
         else if (!sending) void send();
       }}
     >
+      {crumbs && (
+        <nav className="req-crumbs" aria-label={tr("http.breadcrumb")} title={[...crumbs.folders, crumbs.name].join(" › ")}>
+          {crumbs.folders.map((f, i) => (
+            <Fragment key={i}>
+              <span className="crumb">{i === 0 && <Folder />}<span className="ellipsis">{f}</span></span>
+              <ChevronRight className="crumb-sep" />
+            </Fragment>
+          ))}
+          <span className="crumb cur"><span className="ellipsis">{crumbs.name}</span></span>
+        </nav>
+      )}
       <div className="toolbar send-bar">
         {req.kind === "http" ? (
           <SelectPicker
@@ -1799,7 +1863,7 @@ function ReqTabView({ tab }: { tab: Tab }) {
         {mqKind ? (
           <>
             <button className="primary" aria-busy={publishing} disabled={publishing} onClick={() => void publishMq()} title={tr("http.mqPublishTitle")}>
-              {publishing ? <Spinner /> : <Send />} {tr("http.mqPublish")} <span className="kbd">Ctrl+↵</span>
+              {publishing ? <Spinner /> : <Send />} {tr("http.mqPublish")}
             </button>
             {mq.state === "idle" ? (
               <button onClick={() => void subscribeMq()} title={tr("http.mqSubscribeTitle")}><Ear /> {tr("http.mqSubscribe")}</button>
@@ -1815,7 +1879,7 @@ function ReqTabView({ tab }: { tab: Tab }) {
           )
         ) : (
           <button className={sending ? "danger" : "primary"} onClick={() => (sending ? cancelSend() : void send())} title={sending ? tr("http.cancelTitle") : tr("http.sendTitle")}>
-            <Swap on={sending} a={<><Square /> {tr("http.cancel")}</>} b={<><Send /> {tr("http.send")} <span className="kbd">Ctrl+↵</span></>} />
+            <Swap on={sending} a={<><Square /> {tr("http.cancel")}</>} b={<><Send /> {tr("http.send")}</>} />
           </button>
         )}
         <button
@@ -1949,7 +2013,7 @@ function ReqTabView({ tab }: { tab: Tab }) {
                 <span className="grow" />
                 <button className="ghost-sm" disabled={!bodyIsJson} onClick={() => formatBody(false)}><Sparkles /> {tr("http.formatJson")}</button>
                 {/* Hàng đợi tin: nút Gửi tin nằm ở thanh trên (như Gửi của HTTP), không lặp lại ở đây. */}
-                {!mqKind && <button className="primary" disabled={ws.state !== "open" || !req.body} onClick={() => void sendWs()}><Send /> {tr("http.send")} <span className="kbd">Ctrl+↵</span></button>}
+                {!mqKind && <button className="primary" disabled={ws.state !== "open" || !req.body} onClick={() => void sendWs()} title={tr("http.sendTitle")}><Send /> {tr("http.send")}</button>}
               </div>
               <CodeField lang={wsBinary ? "text" : "json"} className="body-code" value={req.body} placeholder={wsBinary ? "aGVsbG8=" : '{ "type": "ping" }'} onChange={(v) => patch({ body: v })} />
             </div>
@@ -2237,10 +2301,11 @@ const ResponsePane = memo(function ResponsePane({ resp, sending, resTab, setResT
           )}
           {resp ? (
             <span className="res-meta">
-              <span className={`res-badge sb-${resp.grpc ? grpcBadgeGroup(resp.grpc.code) : Math.floor(resp.status / 100)}`} title={resp.grpc ? `gRPC ${resp.grpc.code}` : undefined}>
-                {resp.grpc ? resp.statusText : `${resp.status} ${resp.statusText}`}
+              <span className={`res-stat sb-${resp.grpc ? grpcBadgeGroup(resp.grpc.code) : Math.floor(resp.status / 100)}`}>
+                <b title={resp.grpc ? `gRPC ${resp.grpc.code}` : undefined}>{resp.grpc ? resp.statusText : `${resp.status} ${resp.statusText}`}</b>
+                <span title={tr("http.resTime")}>{resp.timeMs} ms</span>
+                <span title={tr("http.resSize")}>{fmtSize(resp.bodyBytes)}</span>
               </span>
-              <span className="muted small">{resp.timeMs} ms · {fmtSize(resp.bodyBytes)}</span>
               <button className="icon-btn" title={tr("http.copyResponse")} aria-label={tr("http.copyResponse")} disabled={!text} onClick={() => void copyText(text)}><Copy /></button>
               <button className="icon-btn" title={tr("http.saveResponse")} aria-label={tr("http.saveResponse")} onClick={() => void saveFile()}><Download /></button>
               {!resp.grpc && <button className="icon-btn" title={tr("http.mockSaveExample")} aria-label={tr("http.mockSaveExample")} onClick={() => api.current.saveExample()}><BookmarkPlus /></button>}

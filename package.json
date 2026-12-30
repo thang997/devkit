@@ -1,7 +1,7 @@
 {
   "name": "devkit",
   "private": true,
-  "version": "0.9.11",
+  "version": "0.9.12",
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {

@@ -45,6 +45,8 @@ export interface AppManifest {
   description: string;
   /** Từ khoá thêm cho ô tìm kiếm (không dấu, tiếng Anh...). */
   keywords?: string;
+  /** Nhóm ở màn hình chính (HomeDash): phát triển / hạ tầng / tài liệu & media; "sys" = không vào lưới (Settings ở chân trang). */
+  group?: "dev" | "infra" | "doc" | "sys";
   /** Dynamic import → Vite tách mỗi app thành một chunk riêng. */
   load: () => Promise<{ default: AppModule }>;
 }

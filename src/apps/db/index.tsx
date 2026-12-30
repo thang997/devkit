@@ -1,3 +1,5 @@
+import { Hl } from "../../shell/Highlight";
+import { Empty } from "../../shell/Empty";
 import { Swap } from "../../shell/Swap";
 import { Welcome } from "../../shell/Welcome";
 import "./db.css";
@@ -11,7 +13,7 @@ import { useWorkbench } from "../../store/workbench";
 import { TabbedLayout } from "../../shell/TabbedLayout";
 import { Picker } from "../../shell/Picker";
 import { DbIcon, TableIcon } from "../../shell/icons";
-import { AlarmClock, CalendarClock, CircleCheck, CornerDownLeft, CircleSlash, Code, DatabaseZap, Eraser, FileCode, FileDown, ListOrdered, Network, Settings, Settings2, Undo2, Unplug, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, ArrowUpDown, BookMarked, Braces, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsLeft, ChevronsRight, Cog, Columns3, Copy, Database, Ellipsis, Eye, Filter, Folder, FolderOpen, FolderInput, FolderOutput, FolderPlus, KeyRound, ListTree, ListX, Lock, PanelRight, Pencil, Play, Plug, Plus, RefreshCw, RotateCcw, Save, Sigma, Square, SquareFunction, Table, Timer, Trash2, X, Zap } from "lucide-react";
+import { AlarmClock, CalendarClock, CircleCheck, CornerDownLeft, CircleSlash, Code, DatabaseZap, Eraser, FileCode, FileDown, ListOrdered, Network, Settings, Settings2, Undo2, Unplug, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, ArrowUpDown, BookMarked, Braces, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsLeft, ChevronsRight, Cog, Columns3, Copy, Database, Ellipsis, Eye, Filter, Folder, FolderOpen, FolderInput, FolderOutput, FolderPlus, KeyRound, ListTree, ListX, Lock, PanelRight, Pencil, Play, Plug, Plus, RefreshCw, RotateCcw, Save, Sigma, Square, SquareFunction, Rows3, Table, Timer, Trash2, X, Zap } from "lucide-react";
 import { ContextMenu, type CtxItem } from "../../shell/ContextMenu";
 import { Modal } from "../../shell/Modal";
 import { confirmDialog, dismissConfirm } from "../../shell/confirm";
@@ -515,7 +517,10 @@ function Sidebar() {
       ))}
       {rootConns.map((c) => connRow(c, false))}
 
-      {!conns.length && !folders.length && <div className="muted small pad">{tr("db.noConnectionsYetClickToAdd")}</div>}
+      {!conns.length && !folders.length && (
+        <Empty size="sm" icon={<Database />} title={tr("db.emptyConnTitle")} hint={tr("db.emptyConnHint")}
+          action={<button onClick={() => openForm()}><Plus />{tr("db.newConnection")}</button>} />
+      )}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </div>
   );
@@ -1033,8 +1038,10 @@ const QueryResults = memo(function QueryResults({ hidden, results, error, editor
 });
 
 /** Một hàng bảng trong cây — memo, props nguyên thuỷ + api ổn định → chọn/lọc/mở rộng chỉ vẽ lại hàng đổi. */
-const TableRow = memo(function TableRow({ t, pad, sel, hint, canRename, api, onRename }: {
+const TableRow = memo(function TableRow({ t, pad, sel, hint, canRename, api, onRename, hl }: {
   t: TableInfo; pad: number; sel: boolean; hint: string; canRename: boolean; api: SessApi; onRename: (t: TableInfo) => void;
+  /** Chữ ô lọc → tô phần khớp trong tên bảng. */
+  hl: string;
 }) {
   return (
     <div className={`side-item tbl ${sel ? "sel" : ""}`} style={{ paddingLeft: pad }}
@@ -1048,7 +1055,7 @@ const TableRow = memo(function TableRow({ t, pad, sel, hint, canRename, api, onR
       onContextMenu={(e) => { e.preventDefault(); api.selectTable(t); api.tableMenu(t, e.clientX, e.clientY); }}
       title={`${t.schema}.${t.name} — ${hint}`}>
       <span style={{ display: "inline-flex", alignItems: "center" }}>{t.kind === "view" ? <Eye /> : <TableIcon />}</span>
-      <span className="grow ellipsis">{t.name}</span>
+      <span className="grow ellipsis"><Hl text={t.name} q={hl} /></span>
     </div>
   );
 });
@@ -1096,6 +1103,13 @@ const DbTree = memo(function DbTree({ width, driver, singleDb, dbs, opened, expa
     return m;
   }, [tablesByDb, fl]);
   const tablesOf = (db: string) => filtered[db] ?? [];
+  /** Số bảng khớp / tổng (chỉ các database đã tải bảng) — hiện cạnh ô lọc. */
+  const filterCount = useMemo(() => {
+    if (!fl) return null;
+    let n = 0, total = 0;
+    for (const db of Object.keys(tablesByDb)) { n += filtered[db]?.length ?? 0; total += tablesByDb[db].length; }
+    return { n, total };
+  }, [tablesByDb, filtered, fl]);
   // Khi đang lọc: ẩn db không khớp tên và không có bảng khớp (đã tải).
   const shownDbs = dbs.filter((db) => !fl || db.toLowerCase().includes(fl) || tablesOf(db).length > 0);
   const rowHint = tr("db.tableRowHint");
@@ -1115,7 +1129,7 @@ const DbTree = memo(function DbTree({ width, driver, singleDb, dbs, opened, expa
         />
       </div>
     ) : (
-      <TableRow key={`${t.schema}.${t.name}`} t={t} pad={padLeft} hint={rowHint} canRename={canRename} api={api} onRename={startRename}
+      <TableRow key={`${t.schema}.${t.name}`} t={t} pad={padLeft} hint={rowHint} canRename={canRename} api={api} onRename={startRename} hl={fl}
         sel={selTable?.schema === t.schema && selTable?.name === t.name} />
     );
 
@@ -1183,11 +1197,20 @@ const DbTree = memo(function DbTree({ width, driver, singleDb, dbs, opened, expa
 
   return (
     <div className="db-tables" style={{ width, flex: "0 0 auto" }}>
-      <input
-        placeholder={singleDb ? tr("db.filterTablesIn", { singleDb }) : tr("db.filterInDatabases", { dbsLength: dbs.length })}
-        value={filter}
-        onChange={(e) => setFilter(e.target.value)}
-      />
+      <div className="db-filter">
+        <input
+          placeholder={singleDb ? tr("db.filterTablesIn", { singleDb }) : tr("db.filterInDatabases", { dbsLength: dbs.length })}
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Escape" && filter) { e.preventDefault(); e.stopPropagation(); setFilter(""); } }}
+        />
+        {filter && (
+          <span className="db-filter-tail">
+            {filterCount && <span className="match-count">{tr("db.matchCount", { n: filterCount.n, total: filterCount.total })}</span>}
+            <button className="icon-btn" title={tr("db.clearFilter")} aria-label={tr("db.clearFilter")} onClick={() => setFilter("")}><X /></button>
+          </span>
+        )}
+      </div>
       <div
         className="db-table-list"
         onKeyDown={(e) => {
@@ -2370,7 +2393,7 @@ ${preview}`, confirmLabel: tr("db.runOnProd"), icon: <Play /> });
           )}
           {runningTab === activeQ
             ? <button className="danger" onClick={cancelRun} title={tr("db.stopTheRunningStatement")}><Square /> {tr("db.cancel2")}</button>
-            : <button className="primary" disabled={running} onClick={runEditor} title={running ? tr("db.runningOtherTab") : tr("db.runHint")}><Play /> {tr("db.run")} <span className="db-kbd">Ctrl+↵</span></button>}
+            : <button className="primary" disabled={running} onClick={runEditor} title={running ? tr("db.runningOtherTab") : tr("db.runHint")}><Play /> {tr("db.run")}</button>}
           <button className="icon-btn db-more" title={tr("db.moreActions")} aria-haspopup="menu"
             onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMoreMenu({ x: r.right - 240, y: r.bottom + 2 }); }}><Ellipsis /></button>
         </div>
@@ -3217,7 +3240,9 @@ const ResultGrid = memo(function ResultGrid({ out: initial, title, editor, pager
                 const end = Math.min(win.end, vn);
                 const h = rowH.current;
                 const out2: ReactNode[] = [];
-                if (idx && !vn) out2.push(<tr key="none" className="grid-pad"><td colSpan={out.columns.length} className="grid-filter-none">{tr("db.filterNoMatch")}</td></tr>);
+                if (idx && !vn && rows.length) out2.push(<tr key="none" className="grid-pad"><td colSpan={out.columns.length} className="grid-filter-none">{tr("db.filterNoMatch")}</td></tr>);
+                // Truy vấn trả 0 dòng: giữ tiêu đề cột, thân bảng là trạng thái trống (dính trái khi bảng rộng hơn khung).
+                if (!rows.length) out2.push(<tr key="empty" className="grid-pad"><td colSpan={out.columns.length} className="grid-empty-cell"><Empty size="sm" className="grid-empty" icon={<Rows3 />} title={tr("db.noRowsTitle")} hint={tr("db.noRowsHint")} /></td></tr>);
                 if (start > 0) out2.push(<tr key="pad-top" className="grid-pad" style={{ height: start * h }}><td colSpan={out.columns.length} /></tr>);
                 for (let p = start; p < end; p++) {
                   const i = rowAt(p);
@@ -3243,7 +3268,9 @@ const ResultGrid = memo(function ResultGrid({ out: initial, title, editor, pager
         )}
         </div>
       ) : (
-        <div className="empty">{isQueryLike(out.sql ?? "") ? tr("db.gridRowCount", { n: 0 }) : tr("db.gridDone")}</div>
+        isQueryLike(out.sql ?? "")
+          ? <Empty icon={<Rows3 />} title={tr("db.noRowsTitle")} hint={tr("db.noRowsHint")} />
+          : <div className="empty">{tr("db.gridDone")}</div>
       )}
       {pg && out.columns.length > 0 && (
         <div className="grid-pager">

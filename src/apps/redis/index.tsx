@@ -1,3 +1,6 @@
+import { Empty } from "../../shell/Empty";
+import { Hl } from "../../shell/Highlight";
+import { Zap } from "lucide-react";
 import { Swap } from "../../shell/Swap";
 import { Welcome } from "../../shell/Welcome";
 import "./redis.css";
@@ -173,7 +176,7 @@ function treeRows(root: TNode, isOpenAt: (path: string) => boolean): TreeRow[] {
  *  (gõ pattern, sửa giá trị, chọn key…). Chỉ hàng đổi `on`/`isOpen` mới vẽ lại. */
 interface KeyRowApi { toggle: (path: string) => void; open: (key: string) => void; remove: (key: string) => void }
 
-const TreeKeyRow = memo(function TreeKeyRow({ row, isOpen, on, kind, ttl, api }: { row: TreeRow; isOpen: boolean; on: boolean; kind?: string; ttl?: number; api: { current: KeyRowApi } }) {
+const TreeKeyRow = memo(function TreeKeyRow({ row, isOpen, on, kind, ttl, hl, api }: { row: TreeRow; isOpen: boolean; on: boolean; kind?: string; ttl?: number; hl?: string; api: { current: KeyRowApi } }) {
   const folder = row.kind === "folder";
   return (
     <div
@@ -196,13 +199,13 @@ const TreeKeyRow = memo(function TreeKeyRow({ row, isOpen, on, kind, ttl, api }:
       {row.kind === "folder" ? (
         <>
           <span className="rkey-caret">{isOpen ? <><ChevronDown /><FolderOpen /></> : <><ChevronRight /><Folder /></>}</span>
-          <span className="ellipsis grow">{row.label}</span>
+          <span className="ellipsis grow"><Hl text={row.label} q={hl} /></span>
           <span className="muted small rkey-count">{row.count}</span>
         </>
       ) : (
         <>
           {kind && <span className={`rtype k-${kindKey(kind)}`}>{kindLabel(kind)}</span>}
-          <span className="mono ellipsis grow">{row.label}</span>
+          <span className="mono ellipsis grow"><Hl text={row.label} q={hl} /></span>
           {ttl !== undefined && <span className="rkey-ttl">{shortTtl(ttl)}</span>}
         </>
       )}
@@ -211,11 +214,11 @@ const TreeKeyRow = memo(function TreeKeyRow({ row, isOpen, on, kind, ttl, api }:
 }, (a, b) => {
   // treeRows tạo object hàng mới mỗi lần đi cây → so theo nội dung.
   const x = a.row, y = b.row;
-  return a.isOpen === b.isOpen && a.on === b.on && a.api === b.api && a.kind === b.kind && a.ttl === b.ttl &&
+  return a.isOpen === b.isOpen && a.on === b.on && a.api === b.api && a.kind === b.kind && a.ttl === b.ttl && a.hl === b.hl &&
     x.kind === y.kind && x.path === y.path && x.label === y.label && x.depth === y.depth && x.count === y.count && x.full === y.full;
 });
 
-const FlatKeyRow = memo(function FlatKeyRow({ k, on, kind, ttl, api }: { k: string; on: boolean; kind?: string; ttl?: number; api: { current: KeyRowApi } }) {
+const FlatKeyRow = memo(function FlatKeyRow({ k, on, kind, ttl, hl, api }: { k: string; on: boolean; kind?: string; ttl?: number; hl?: string; api: { current: KeyRowApi } }) {
   return (
     <div
       className={`rkey ${on ? "on" : ""}`}
@@ -226,7 +229,7 @@ const FlatKeyRow = memo(function FlatKeyRow({ k, on, kind, ttl, api }: { k: stri
       title={k}
     >
       {kind && <span className={`rtype k-${kindKey(kind)}`}>{kindLabel(kind)}</span>}
-      <span className="mono ellipsis grow">{k}</span>
+      <span className="mono ellipsis grow"><Hl text={k} q={hl} /></span>
       {ttl !== undefined && <span className="rkey-ttl">{shortTtl(ttl)}</span>}
     </div>
   );
@@ -294,7 +297,10 @@ function Sidebar() {
           <button className="icon-btn small" title={tr("redis.edit")} onClick={(e) => { e.stopPropagation(); openForm(c.id); }}><Pencil /></button>
         </div>
       ))}
-      {!conns.length && <div className="muted small pad">{tr("redis.noConnectionsYetClickToAdd")}</div>}
+      {!conns.length && (
+        <Empty size="sm" icon={<Zap />} title={tr("redis.emptyConnTitle")} hint={tr("redis.emptyConnHint")}
+          action={<button onClick={() => openForm()}><Plus />{tr("redis.newConnection")}</button>} />
+      )}
     </div>
   );
 }
@@ -579,6 +585,8 @@ function SessionBody({ tab }: { tab: Tab }) {
     return keys.filter((k) => (!matcher || matcher(k)) && (!typeFilter || kindKey(meta.get(k)?.kind ?? "") === typeFilter));
   }, [keys, matcher, typeFilter, meta]);
   const filtering = !!matcher || !!typeFilter;
+  /** Chữ tô trên hàng: chỉ khi ô tìm là chữ thường (glob `* ? [` khớp cả chuỗi → không tô). Một chuỗi → hàng memo so được. */
+  const hlq = matcher && !/[*?[]/.test(dq) ? dq.trim() : "";
   const autoOpen = filtering && visibleKeys.length <= 500;
   const kinds = useMemo(() => {
     const s = new Set<string>();
@@ -941,6 +949,10 @@ function SessionBody({ tab }: { tab: Tab }) {
             }}
             spellCheck={false}
           />
+          {query && (
+            <button type="button" className="icon-btn rsearch-clear" title={tr("redis.clearSearch")} aria-label={tr("redis.clearSearch")}
+              onClick={(e) => { e.preventDefault(); setQuery(""); }}><X /></button>
+          )}
           <span className="rsearch-hint">{searchDirty ? tr("redis.searchHintEnter", { pattern: scanPattern(query) }) : tr("redis.searchHint")}</span>
         </label>
         <button className={`rtool ${info !== null ? "on" : ""}`} title={tr("redis.serverInfo")} aria-label={tr("redis.serverInfo")} onClick={() => void showInfo()}><Info /></button>
@@ -988,25 +1000,26 @@ function SessionBody({ tab }: { tab: Tab }) {
                       on={row.kind === "leaf" && row.full === selected}
                       kind={m?.kind}
                       ttl={m?.ttl}
+                      hl={hlq}
                       api={keyRowApi}
                     />
                   );
                 })
               : visibleKeys.map((k) => {
                   const m = meta.get(k);
-                  return <FlatKeyRow key={k} k={k} on={k === selected} kind={m?.kind} ttl={m?.ttl} api={keyRowApi} />;
+                  return <FlatKeyRow key={k} k={k} on={k === selected} kind={m?.kind} ttl={m?.ttl} hl={hlq} api={keyRowApi} />;
                 })}
             {loadingKeys && (keys.length ? <Loading variant="row" /> : <Skeleton kind="tree" rows={12} />)}
             {!keys.length && !loadingKeys && (
-              <div className="muted small pad rkey-empty">
-                <div>{tr("redis.noKeysMatchPattern", { pattern: scanned })}</div>
-                <div className="rkey-empty-hint">{tr("redis.noKeysHint")} <span className="muted">(db{db} · {dbsize ?? "…"} {tr("redis.keys")})</span></div>
-                {scanned !== "*" && (
-                  <button className="rkey-empty-btn" onClick={() => { setQuery(""); rescan(""); }}>
+              <Empty size="sm" icon={<KeyRound />}
+                title={tr("redis.noKeysMatchPattern", { pattern: scanned })}
+                hint={<>{tr("redis.noKeysHint")} <span className="muted">(db{db} · {dbsize ?? "…"} {tr("redis.keys")})</span></>}
+                action={scanned !== "*" && (
+                  <button onClick={() => { setQuery(""); rescan(""); }}>
                     <Search />{tr("redis.showAllKeys")}
                   </button>
                 )}
-              </div>
+              />
             )}
             {keys.length > 0 && !visibleKeys.length && !loadingKeys && (
               <div className="muted small pad rkey-empty">

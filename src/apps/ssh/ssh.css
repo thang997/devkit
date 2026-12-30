@@ -37,6 +37,7 @@
 
 .ssh-stats .net .stat-val { min-width: 62px; }
 
+
 .ssh-body { display: flex; flex: 1; min-height: 0; }
 
 .ssh-term-wrap { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
@@ -114,6 +115,8 @@
 
 /* Tiêu đề cột không xuống dòng (vi "KÍCH THƯỚC" dài hơn cột → tràn sang trái, căn phải). */
 .sftp-head > span { white-space: nowrap; }
+/* Tiêu đề cột Kích thước dài hơn cột 56px → tràn sang TRÁI (về phía cột tên), không bị cắt ở mép phải panel. */
+.sftp-head > .sftp-size { display: flex; justify-content: flex-end; }
 
 /* overflow-x: hidden → KHÔNG có scroll ngang khi panel hẹp (cột tên tự cắt ellipsis thay vì tràn). */
 .sftp-list { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 0 0 4px; }
@@ -149,6 +152,12 @@
 /* Cột "Last modified": gọn lại để panel hẹp không tràn (dùng gap thay padding-left). */
 .sftp-time { flex: 0 0 auto; width: 124px; padding-left: 8px; }
 
+/* Panel hẹp: bỏ bớt cột để cột TÊN còn chỗ (trước đây ~250px thì tên co về "…" và tiêu đề "KÍCH THƯỚC" tràn đè "TÊN").
+   Ngày sửa vẫn xem được qua tooltip của tên (title) khi đã ẩn cột. */
+.sftp-list { container-type: inline-size; }
+@container (max-width: 340px) { .sftp-time { display: none; } }
+@container (max-width: 200px) { .sftp-size { display: none; } }
+
 .sftp-busy { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--line);
   color: var(--muted); font-size: 12px; }
 
@@ -163,6 +172,8 @@
 .sftp-img img { max-width: 100%; height: auto; }
 
 .ssh-host .dot, .ssh-tunnel .dot { margin-right: 0; }
+/* Tên host không bị user@host dài (stg-web-01.example.com…) ép về 0: tên co chậm hơn + giữ tối thiểu, user@host cắt … trước. */
+.side-item.ssh-host > .grow.ellipsis { min-width: 56px; flex-shrink: 0.25; }
 
 .side-search-ic { opacity: .6; font-size: 11px; }
 

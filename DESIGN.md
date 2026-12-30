@@ -14,7 +14,6 @@ colors:
   primary-hover: "#1a63d4"
   accent: "#2f81f7"
   selection: "#1f6feb33"
-  tab-marker: "#f78166"
   ok: "#3fb950"
   warn: "#d29922"
   danger: "#f85149"
@@ -27,7 +26,6 @@ colors:
   light-ink: "#18181b"
   light-ink-muted: "#5b5b66"
   light-accent: "#0969da"
-  light-tab-marker: "#fd8c73"
   placeholder: "#7d8590"
   light-placeholder: "#6e7781"
   diff-add-light: "#dafbe1"
@@ -152,10 +150,8 @@ Bảng Primer dark: các bậc xám-xanh lạnh làm nền, một xanh dương b
 ### Primary
 - **Commit Blue** (`primary`): nút chính (Commit, Pull, Bắt đầu, Lưu trong modal), thanh tiến trình, viền focus dropdown. Mỗi màn hình chỉ MỘT nút chính đặc màu này.
 - **Focus Blue** (`accent`): vòng focus bàn phím 2px, viền ô nhập khi focus, hàng menu chuột phải khi rê.
-- **Selection Wash** (`selection`): nền hàng đang chọn (sidebar, cây, picker, launcher).
+- **Selection Wash** (`selection`): nền hàng đang chọn (sidebar, cây, picker, launcher) và tab / tab con đang mở (thanh tab không gạch chân — đã bỏ Tab Coral, 12/2026).
 
-### Secondary
-- **Tab Coral** (`tab-marker`, biến `--tab-marker`; sáng `light-tab-marker`): gạch chân 2px của tab / sub-tab đang mở. Chỉ dùng cho vị trí "đang ở đây", không dùng cho hành động.
 
 ### Neutral
 - **Night Canvas** (`canvas`): nền vùng nội dung, khung `.pane`, modal body.
@@ -265,7 +261,7 @@ Phẳng. Chiều sâu ở trạng thái nghỉ đến từ các bậc nền (wel
 - Vuông, nền canvas, viền 1px; đầu khung là dải `.pane-title` (nền surface, chữ 11px đậm muted, viền dưới).
 
 ### Navigation
-- **Thanh tab:** tab muted, tab đang mở nền surface + gạch chân Tab Coral 2px; tab PROD gạch chân đỏ. ←/→ chuyển, Delete đóng.
+- **Thanh tab:** tab muted, tab đang mở nền Selection Wash (như hàng sidebar đang chọn, không gạch chân); tab con cùng kiểu (rê = nền raised, VUÔNG như tab và hàng sidebar); tab PROD gạch chân đỏ. ←/→ chuyển, Delete đóng.
 - **Sidebar:** hàng 4px×10px, chọn = Selection Wash, PROD = nền đỏ nhạt + nhãn chữ; click = chọn, double-click / Enter = mở, F2 đổi tên.
 - **Launcher (Ctrl+Space, kể cả khi app đang ở khay):** hộp 600px nổi, ô tìm 14px, mục đang chọn Selection Wash, ↑/↓ tự cuộn.
 

@@ -1,3 +1,5 @@
+import { Empty } from "../../shell/Empty";
+import { Package } from "lucide-react";
 import { copyText } from "../../shell/clipboard";
 import { Welcome } from "../../shell/Welcome";
 import "./registry.css";
@@ -391,7 +393,10 @@ function Sidebar() {
           <button className="icon-btn small" title={tr("registry.edit")} onClick={(e) => { e.stopPropagation(); openForm(c.id); }}><Pencil /></button>
         </div>
       ))}
-      {!conns.length && <div className="muted small pad">{tr("registry.noConnectionsYet")}</div>}
+      {!conns.length && (
+        <Empty size="sm" icon={<Package />} title={tr("registry.emptyConnTitle")} hint={tr("registry.emptyConnHint")}
+          action={<button onClick={() => openForm()}><Plus />{tr("registry.newConnection")}</button>} />
+      )}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </div>
   );

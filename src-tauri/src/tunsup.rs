@@ -99,6 +99,40 @@ fn remember(sup: &TunSup, cfg: &TunnelCfg) {
     }
 }
 
+/// Một tunnel đang bật — khối "Đang chạy nền" ở màn hình chính (nhóm quyền shell: không lộ cấu hình, chỉ tên + cổng).
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeTunnel {
+    pub id: String,
+    pub name: String,
+    pub status: String,
+    pub local_port: u16,
+    pub host: String,
+}
+
+/// Tunnel người dùng đang bật (starting/running/warn/retrying), theo thứ tự app SSH gửi. Tunnel lỗi hẳn / đang dừng bỏ qua.
+#[tauri::command]
+pub fn tunnel_bg_home(state: State<TunSup>) -> Vec<HomeTunnel> {
+    let known = state.known.lock().unwrap().clone();
+    let map = state.map.lock().unwrap();
+    known
+        .into_iter()
+        .filter_map(|c| {
+            let st = map.get(&c.id)?.state.status.clone();
+            if st == "error" {
+                return None;
+            }
+            Some(HomeTunnel {
+                name: c.name.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| format!("{}@{}:{}", c.user, c.host, c.local_port)),
+                status: st,
+                local_port: c.local_port,
+                host: c.host.clone(),
+                id: c.id,
+            })
+        })
+        .collect()
+}
+
 /// Danh sách cho menu khay (tunnel đã biết + trạng thái hiện tại).
 pub fn tray_list(app: &AppHandle) -> Vec<TrayTunnel> {
     let sup = app.state::<TunSup>();

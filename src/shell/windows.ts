@@ -1,15 +1,22 @@
 import { isTauri } from "@tauri-apps/api/core";
-import type { AppId } from "../apps/types";
+import type { AppId, Tab } from "../apps/types";
 import { runQuitGuards, useWorkbench } from "../store/workbench";
 import { t, type TKey } from "../store/lang";
 import { getThemePref } from "../store/theme";
+import { getWinMode } from "../store/winMode";
 
 /**
- * Mỗi app một CỬA SỔ Windows riêng (kiểu "New Window" của VS Code) → chuyển qua lại bằng Alt+Tab.
+ * Cửa sổ của app (12/2026: mặc định MỘT cửa sổ chính, tách ra khi cần — store/winMode.ts):
  *
  * - Cửa sổ đầu tiên (label "main") mở lên là màn hình chính; chọn app ở đó thì CHÍNH cửa sổ này thành app đó.
- * - Đang ở trong một app mà mở app khác (Ctrl+Space / Ctrl+1..9) → app đó đã có cửa sổ thì đưa lên trước,
- *   chưa có thì mở cửa sổ mới `index.html?app=<id>` (label `app-<id>`).
+ * - Kiểu "same" (mặc định): mở app khác (thanh app / Ctrl+Space / Ctrl+1..9) → chạy luôn trong cửa sổ `main` (giữ trong
+ *   `mounted`, chuyển như tab). Đang ở cửa sổ đã tách (`app-<id>`) thì nhờ `main` mở (`ds-main-launch`) rồi đưa
+ *   `main` lên. App đã tách ra cửa sổ riêng thì đưa cửa sổ đó lên. `main` không nhận app (perms.rs `may_claim`: PDF /
+ *   Web Translate / Video Translate, hoặc `main` đang chứa một trong ba app đó) → mở cửa sổ riêng như kiểu cũ.
+ * - Tách ra: `launchApp(id, { newWindow: true })` (Shift+bấm icon / chuột phải trên thanh app) — app đang chạy ở cửa sổ
+ *   này thì chuyển các tab sang cửa sổ mới (bản chụp payload như "Gần đây") rồi gỡ khỏi cửa sổ này.
+ * - Kiểu "separate" (kiểu cũ): app đã có cửa sổ thì đưa lên trước, chưa có thì mở cửa sổ mới
+ *   `index.html?app=<id>` (label `app-<id>`).
  * - Sổ đăng ký cửa sổ→app nằm ở localStorage (dùng chung mọi cửa sổ, cùng origin); luôn kiểm tra lại
  *   cửa sổ còn tồn tại trước khi dùng (sổ có thể còn mục cũ nếu app bị tắt ngang).
  */
@@ -116,27 +123,50 @@ if (isTauri()) {
 }
 
 /**
- * Mở một app: cửa sổ hiện tại chưa có app (màn hình chính) → dùng luôn cửa sổ này;
- * ngược lại → app đã có cửa sổ thì đưa lên trước, chưa có thì mở cửa sổ mới.
+ * Mở một app (xem đầu file). Trả nhãn cửa sổ đang chứa app sau khi mở (chính cửa sổ này / cửa sổ khác được đưa lên
+ * trước); null = vừa mở cửa sổ MỚI (nó tự xử lý khi nạp xong — vd. app PDF tự lấy file trong hàng đợi).
  */
-/** Trả nhãn cửa sổ đang chứa app sau khi mở (chính cửa sổ này / cửa sổ khác được đưa lên trước); null = vừa mở
- *  cửa sổ MỚI (nó tự xử lý khi nạp xong — vd. app PDF tự lấy file trong hàng đợi). */
-export async function launchApp(id: AppId): Promise<string | null> {
+export async function launchApp(id: AppId, opts: { newWindow?: boolean } = {}): Promise<string | null> {
   const s = useWorkbench.getState();
   s.setLauncher(false);
-  if (!isTauri() || s.activeApp === id) {
+  if (!isTauri()) {
     s.openApp(id);
     return labelReady;
   }
-  // Cửa sổ đang trống (màn hình chính) → chứa luôn app này, nếu được cấp quyền (main chỉ được một app mỗi lần chạy).
-  if (!s.activeApp && !s.mounted.length && (await claimApp(id))) {
-    useWorkbench.getState().openApp(id);
-    return labelReady;
-  }
-  // App đã chạy ngay trong cửa sổ này (vd. đang ở màn hình chính nhưng app vẫn giữ trạng thái) → chỉ chuyển sang.
-  if (s.mounted.includes(id)) { s.openApp(id); return labelReady; }
-  const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
   const me = await labelReady;
+  if (opts.newWindow) return popOut(id, me);
+  // App đã chạy ngay trong cửa sổ này (đang xem hoặc giữ ở nền) → chỉ chuyển sang.
+  if (s.activeApp === id || s.mounted.includes(id)) { s.openApp(id); return me; }
+  const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
+  const same = getWinMode() === "same";
+  // App đã được tách ra cửa sổ riêng → đưa cửa sổ đó lên.
+  if (same) {
+    const popped = await WebviewWindow.getByLabel(`app-${id}`);
+    if (popped && popped.label !== me) { await focusWindow(popped); return popped.label; }
+  }
+  // Cửa sổ đang trống (màn hình chính), hoặc cửa sổ chính ở kiểu "same" → chứa luôn app này nếu được cấp quyền.
+  if ((!s.activeApp && !s.mounted.length) || (same && me === "main")) {
+    if (await claimApp(id)) {
+      useWorkbench.getState().openApp(id);
+      return me;
+    }
+  }
+  // Kiểu "same" mà đang ở cửa sổ đã tách → nhờ cửa sổ chính mở (nó tự quyết: chứa luôn / mở cửa sổ riêng).
+  if (same && me !== "main") {
+    const main = await WebviewWindow.getByLabel("main");
+    if (main) {
+      const { emit } = await import("@tauri-apps/api/event");
+      await emit("ds-main-launch", { id });
+      await focusWindow(main);
+      return "main";
+    }
+  }
+  return openSeparate(id, me);
+}
+
+/** Kiểu cũ: app đã có cửa sổ (hỏi trực tiếp / sổ đăng ký) thì đưa lên, chưa có thì mở cửa sổ `app-<id>`. */
+async function openSeparate(id: AppId, me: string): Promise<string | null> {
+  const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
   // 1) Hỏi trực tiếp các cửa sổ đang chạy (sự thật hiện tại, không phụ thuộc sổ localStorage có thể lệch).
   const owner = await askOwner(id, me);
   if (owner) {
@@ -149,7 +179,12 @@ export async function launchApp(id: AppId): Promise<string | null> {
     const w = await WebviewWindow.getByLabel(l);
     if (w) { await focusWindow(w); return l; }
   }
-  // 2) Chưa có → mở cửa sổ mới cho app.
+  return openAppWindow(id);
+}
+
+/** Đưa lên / mở mới cửa sổ `app-<id>`. */
+async function openAppWindow(id: AppId): Promise<string | null> {
+  const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
   const l = `app-${id}`;
   const existing = await WebviewWindow.getByLabel(l);
   if (existing) { await focusWindow(existing); return l; }
@@ -174,6 +209,45 @@ export async function launchApp(id: AppId): Promise<string | null> {
   // mở cửa sổ mới ở SAU các cửa sổ khác.
   w.once("tauri://created", () => void focusWindow(w));
   return null;
+}
+
+/* ── Tách app ra cửa sổ riêng ── */
+const POP_KEY = "devkit.popout"; // { app, tabs, active, ts } — cửa sổ mới đọc lúc khởi động (adoptPoppedTabs)
+
+/** Tách app ra cửa sổ riêng; app đang chạy ở cửa sổ này thì mang tab theo (hỏi lưu trước nếu có dữ liệu chưa lưu). */
+async function popOut(id: AppId, me: string): Promise<string | null> {
+  if (me === `app-${id}`) return me; // đã là cửa sổ riêng của app
+  const s = useWorkbench.getState();
+  if (s.mounted.includes(id)) {
+    if (!(await runQuitGuards(id))) return me;
+    const a = useWorkbench.getState().apps[id];
+    const tabs: Tab[] = a.tabs.map(({ id, appId, title, payload, danger, label, badge }) => ({ id, appId, title, payload, danger, label, badge }));
+    try { localStorage.setItem(POP_KEY, JSON.stringify({ app: id, tabs, active: a.activeTabId, ts: Date.now() })); } catch { /* bỏ qua */ }
+    useWorkbench.getState().unloadApp(id);
+  }
+  return openAppWindow(id);
+}
+
+/** Cửa sổ `app-<id>` vừa mở: nhận các tab mà cửa sổ cũ chuyển sang khi tách (≤ 30s). */
+export function adoptPoppedTabs(id: AppId) {
+  try {
+    const p = JSON.parse(localStorage.getItem(POP_KEY) ?? "null") as { app: AppId; tabs: Tab[]; active: string | null; ts: number } | null;
+    if (!p || p.app !== id) return;
+    localStorage.removeItem(POP_KEY);
+    if (Date.now() - p.ts > 30_000) return;
+    const s = useWorkbench.getState();
+    for (const tab of p.tabs) s.openTab(tab);
+    if (p.active) s.focusTab(p.active);
+  } catch { /* bỏ qua */ }
+}
+
+/** Cửa sổ chính nhận yêu cầu mở app từ cửa sổ đã tách (kiểu "same"). */
+if (isTauri()) {
+  void import("@tauri-apps/api/event").then(({ listen }) =>
+    listen<{ id: AppId }>("ds-main-launch", async (ev) => {
+      if ((await labelReady) === "main") void launchApp(ev.payload.id);
+    }),
+  ).catch(() => {});
 }
 
 /** Cửa sổ app: tắt app = đóng cửa sổ; trước khi đóng gỡ khỏi sổ đăng ký. */

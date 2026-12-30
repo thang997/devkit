@@ -39,6 +39,7 @@
 .rsearch:focus-within { border-color: var(--accent); }
 .rsearch input { flex: 1; min-width: 60px; border: none; background: none; padding: 0; color: var(--fg); }
 .rsearch input:focus { border: none; }
+.rsearch-clear { flex: 0 0 auto; width: 20px; height: 20px; padding: 0; }
 .rsearch-hint { flex: 0 1 auto; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rtool { padding: 0; width: 28px; height: 28px; }
 .rtool.on { color: var(--accent); background: var(--sel); }

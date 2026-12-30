@@ -1,15 +1,19 @@
 import { useEffect } from "react";
 import { openShortcutsSheet, ShortcutsSheetHost } from "./ShortcutsSheet";
-import { ChevronUp, Settings2, SquareTerminal, X } from "lucide-react";
+import { ChevronUp, SquareTerminal, X } from "lucide-react";
 import { appById, orderedApps } from "../apps/registry";
-import { requestCloseTabs, runQuitGuards, useWorkbench } from "../store/workbench";
+import { reopenClosedTab, requestCloseTabs, runQuitGuards, useWorkbench } from "../store/workbench";
 import { toggleTheme, useTheme } from "../store/theme";
-import { toggleLang, useLang, useT, type TKey } from "../store/lang";
+import { t, toggleLang, useLang, useT, type TKey } from "../store/lang";
 import { AppHost } from "./AppHost";
-import { Launcher } from "./Launcher";
+import { AppBackdrop, Launcher } from "./Launcher";
 import { ConfirmHost } from "./confirm";
-import { CopyToast } from "./clipboard";
+import { CopyToast, toast } from "./clipboard";
 import { UpdateButton, UpdateHost, VersionLabel, checkForUpdate } from "./updater";
+import { AppRail } from "./AppRail";
+import { initPresence } from "./presence";
+import { SwitcherHost } from "./Switcher";
+import { toggleRail, useRail } from "../store/rail";
 import { closeThisWindow, isMainWindow, launchApp, registerWindowApp, windowAppParam } from "./windows";
 
 /**
@@ -20,13 +24,16 @@ import { closeThisWindow, isMainWindow, launchApp, registerWindowApp, windowAppP
 export function Shell() {
   const activeApp = useWorkbench((s) => s.activeApp);
   const mounted = useWorkbench((s) => s.mounted);
-  const tabCount = useWorkbench((s) => (s.activeApp ? s.apps[s.activeApp].tabs.length : 0));
   const panelOpen = useWorkbench((s) => s.panelOpen);
   const launcherOpen = useWorkbench((s) => s.launcherOpen);
   const theme = useTheme();
+  const railOn = useRail();
   const lang = useLang();
   const tr = useT();
   const { setLauncher } = useWorkbench.getState();
+
+  // Thanh app + Alt+Q: mỗi cửa sổ phát "tôi đang chứa app/tab gì" cho các cửa sổ khác (presence.ts).
+  useEffect(() => initPresence(), []);
 
   // Menu icon khay (tray.rs) theo ngôn ngữ app.
   useEffect(() => {
@@ -69,6 +76,7 @@ export function Shell() {
         // Ở màn hình chính launcher đã hiện sẵn.
         if (s.activeApp) s.setLauncher(!s.launcherOpen);
       }
+      else if (mod && e.altKey && !e.shiftKey && e.code === "KeyB") { e.preventDefault(); toggleRail(); }
       else if (mod && key === "b") { e.preventDefault(); s.toggleSidebar(); }
       else if (mod && e.key === "`") { e.preventDefault(); s.togglePanel(); }
       else if (mod && e.key === "Tab") { e.preventDefault(); s.cycleTab(e.shiftKey ? -1 : 1); }
@@ -79,6 +87,11 @@ export function Shell() {
         e.preventDefault();
         const app = s.activeApp;
         void runQuitGuards(app).then((ok) => { if (ok) useWorkbench.getState().unloadApp(app); });
+      }
+      else if (mod && e.shiftKey && !e.altKey && e.code === "KeyT") {
+        // Ctrl+Shift+T: mở lại tab vừa đóng (workbench.ts reopenClosedTab).
+        e.preventDefault();
+        if (!reopenClosedTab()) toast(t("shell.noClosedTab"), { kind: "info" });
       }
       else if (mod && key === "w" && s.activeApp) {
         const tabId = s.apps[s.activeApp].activeTabId;
@@ -93,7 +106,9 @@ export function Shell() {
   const current = activeApp ? appById(activeApp) : null;
 
   return (
-    <div className="shell">
+    <div className={`shell${activeApp && railOn ? " has-rail" : ""}`}>
+      <div className="shell-row">
+      {activeApp && railOn && <AppRail />}
       <div className="stage">
         <div className="apps">
           {mounted.map((id) => (
@@ -104,6 +119,7 @@ export function Shell() {
 
         {panelOpen && <OutputPanel />}
       </div>
+      </div>
 
       <footer className="statusbar">
         {current && (
@@ -113,7 +129,6 @@ export function Shell() {
         )}
         <span className="grow" />
         <UpdateButton />
-        {current && <span>{tr("shell.tabCount", { n: tabCount })}</span>}
         <button className="sb-lang" title={tr("shell.switchToVietnamese")} aria-label={tr("shell.switchToVietnamese")} onClick={toggleLang}>
           {lang === "en" ? "EN" : "VI"}
         </button>
@@ -132,16 +147,17 @@ export function Shell() {
             />
           </svg>
         </button>
-        <button className="sb-settings" title={tr("shell.openSettings")} aria-label={tr("shell.openSettings")} onClick={() => void launchApp("settings")}><Settings2 /></button>
         <VersionLabel />
         <OutputButton />
       </footer>
 
       {launcherOpen && activeApp && <Launcher />}
+      {activeApp && <SwitcherHost />}
       <ConfirmHost />
       <ShortcutsSheetHost />
       <CopyToast />
       <UpdateHost />
+      {activeApp && <AppBackdrop />}
     </div>
   );
 }

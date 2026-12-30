@@ -5,9 +5,11 @@
 //! chạm được server PROD. Giờ (`build.rs` khai báo app manifest → Tauri bắt buộc kiểm quyền từng lệnh):
 //! - Mọi cửa sổ (nguồn local — trang web ngoài trong `webtr-*` / `sniff-*` KHÔNG được): chỉ lệnh nhóm `shell`.
 //! - Cửa sổ `app-<id>`: thêm lệnh của app đó.
-//! - Cửa sổ `main` (màn hình chính, chọn app thì CHÍNH nó thành app): xin quyền app bằng `app_claim` — MỘT lần mỗi lần
-//!   chạy app. Đã có app rồi thì từ chối → UI mở app mới ở cửa sổ riêng. Script độc trong một app không tự xin thêm
-//!   được quyền app khác (Tauri không thu hồi được quyền đã cấp, nên quy tắc "chỉ một lần" là chốt chặn).
+//! - Cửa sổ `main` (cửa sổ chính, chứa NHIỀU app chuyển bằng thanh app — 12/2026): xin quyền từng app bằng `app_claim`
+//!   (`may_claim`): các app làm việc (git, http, ssh, db, redis, registry, tools, editor, settings) dùng chung được; app MỞ
+//!   NỘI DUNG LẠ (`ISOLATED`: pdf — file người khác gửi, translate — trang web ngoài, vtrans — luồng/trang web) chỉ vào
+//!   `main` khi `main` CHƯA có app nào, và khi đã có thì `main` không nhận thêm app nào nữa → app đó luôn tách khỏi các
+//!   app có quyền SSH / DB / keyring. Tauri không thu hồi được quyền đã cấp nên quy tắc này là chốt chặn.
 
 use crate::perms_table::APP_COMMANDS;
 use std::sync::Mutex;
@@ -50,14 +52,32 @@ pub fn init(app: &tauri::AppHandle) -> tauri::Result<()> {
     for g in MCP_GROUPS {
         grant(app, format!("ds-mcp-{g}"), vec![crate::mcp::WINDOW.into()], g)?;
     }
-    app.manage(MainClaim(Mutex::new(None)));
+    app.manage(MainClaim(Mutex::new(Vec::new())));
     Ok(())
 }
 
-/// App mà cửa sổ `main` đã được cấp quyền (None = chưa).
-pub struct MainClaim(Mutex<Option<String>>);
+/// Các app mà cửa sổ `main` đã được cấp quyền.
+pub struct MainClaim(Mutex<Vec<String>>);
 
-/// Cửa sổ xin chạy app `app`. `true` = được (cửa sổ `app-<app>` đã có sẵn quyền; `main` chưa có app nào → cấp ngay).
+/// App hiển thị nội dung KHÔNG tin cậy — không ở chung cửa sổ với app khác.
+const ISOLATED: &[&str] = &["pdf", "translate", "vtrans"];
+fn isolated(app: &str) -> bool {
+    ISOLATED.contains(&app)
+}
+
+/// `main` đang có `cur` có được nhận thêm `app` không.
+fn may_claim(cur: &[String], app: &str) -> bool {
+    if cur.iter().any(|a| a == app) {
+        return true;
+    }
+    if isolated(app) {
+        cur.is_empty()
+    } else {
+        !cur.iter().any(|a| isolated(a))
+    }
+}
+
+/// Cửa sổ xin chạy app `app`. `true` = được (cửa sổ `app-<app>` đã có sẵn quyền; `main` theo `may_claim`).
 #[tauri::command]
 pub fn app_claim(window: tauri::Window, app: String, state: tauri::State<'_, MainClaim>) -> Result<bool, String> {
     if !is_app(&app) {
@@ -71,14 +91,15 @@ pub fn app_claim(window: tauri::Window, app: String, state: tauri::State<'_, Mai
         return Ok(false);
     }
     let mut cur = state.0.lock().unwrap();
-    match cur.as_deref() {
-        Some(a) => Ok(a == app),
-        None => {
-            grant(window.app_handle(), format!("ds-main-{app}"), vec!["main".into()], &app).map_err(|e| e.to_string())?;
-            *cur = Some(app);
-            Ok(true)
-        }
+    if cur.contains(&app) {
+        return Ok(true);
     }
+    if !may_claim(&cur, &app) {
+        return Ok(false);
+    }
+    grant(window.app_handle(), format!("ds-main-{app}"), vec!["main".into()], &app).map_err(|e| e.to_string())?;
+    cur.push(app);
+    Ok(true)
 }
 
 // ───────────────────────── xuất / nhập cấu hình ─────────────────────────
@@ -140,6 +161,23 @@ mod tests {
         let extra: Vec<_> = table.iter().filter(|c| !handler.contains(c)).collect();
         assert!(missing.is_empty(), "lệnh chưa có trong perms_table.rs: {missing:?}");
         assert!(extra.is_empty(), "perms_table.rs có lệnh không đăng ký: {extra:?}");
+    }
+
+    #[test]
+    fn main_claim_rules() {
+        let v = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(may_claim(&v(&[]), "git"));
+        assert!(may_claim(&v(&["git", "ssh"]), "db"));
+        assert!(may_claim(&v(&[]), "pdf"));
+        assert!(!may_claim(&v(&["git"]), "pdf"), "app mở nội dung lạ không vào chung với app có quyền");
+        assert!(!may_claim(&v(&["pdf"]), "git"), "main đã chứa pdf thì không nhận app khác");
+        assert!(may_claim(&v(&["pdf"]), "pdf"));
+        assert!(!may_claim(&v(&["translate"]), "vtrans"));
+        for (g, _) in APP_COMMANDS {
+            if is_app(g) && !isolated(g) {
+                assert!(may_claim(&v(&["git"]), g), "{g}");
+            }
+        }
     }
 
     #[test]

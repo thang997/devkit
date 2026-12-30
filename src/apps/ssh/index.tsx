@@ -1,8 +1,11 @@
+import { Empty } from "../../shell/Empty";
+import { Hl } from "../../shell/Highlight";
+import { ArrowLeftRight } from "lucide-react";
 import { Swap } from "../../shell/Swap";
 import { Welcome } from "../../shell/Welcome";
 import { EnvPicker, EnvTag } from "../../shell/env";
 import "./ssh.css";
-import { copyText } from "../../shell/clipboard";
+import { copyText, toast } from "../../shell/clipboard";
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -140,8 +143,10 @@ interface HostRowApi {
   drop: (targetId: string | null, folderId: string) => void;
 }
 
-const HostRow = memo(function HostRow({ h, inFolder, sel, dragging, renaming, jumpName, api }: {
+const HostRow = memo(function HostRow({ h, inFolder, sel, dragging, renaming, jumpName, api, hl }: {
   h: SavedHost; inFolder: boolean; sel: boolean; dragging: boolean; renaming: boolean;
+  /** Chữ đang tìm ở ô kết nối nhanh → tô phần khớp. */
+  hl?: string;
   /** Tên jump host (nếu có) — tra sẵn ở Sidebar. */
   jumpName?: string;
   api: { current: HostRowApi };
@@ -183,10 +188,10 @@ const HostRow = memo(function HostRow({ h, inFolder, sel, dragging, renaming, ju
       title={`${tr("ssh.doubleClickToConnect")} ${h.user}@${h.host}${h.prod ? " (PROD)" : ""} · ${tr("ssh.f2ToRename")}`}
     >
       <Server className="muted" />
-      <span className="grow ellipsis">{h.name || h.host}</span>
+      <span className="grow ellipsis"><Hl text={h.name || h.host} q={hl} /></span>
       {jumpName !== undefined && <span className="muted small" title={tr("ssh.viaJump", { name: jumpName })}><CornerDownRight /></span>}
       <EnvTag env={hostEnv(h)} />
-      <span className="muted small ellipsis">{h.user}@{h.host}</span>
+      <span className="muted small ellipsis"><Hl text={`${h.user}@${h.host}`} q={hl} /></span>
       <span className="row-actions" onClick={(e) => e.stopPropagation()}>
         <button className="icon-btn" title={tr("ssh.edit")} onClick={() => openHostForm(h)}><Pencil /></button>
         <button className="icon-btn danger" title={tr("ssh.delete")} onClick={() => void confirmDialog({ message: tr("ssh.deleteHost2", { p: h.name || h.host }) }).then((ok) => ok && removeHost(h.id))}><Trash2 /></button>
@@ -204,6 +209,16 @@ interface TunRowApi {
   dragStart: (id: string | null) => void;
   dragging: () => string | null;
   drop: (targetId: string | null, folderId: string) => void;
+}
+
+/** Bật tunnel do NGƯỜI DÙNG bấm (nút ▶, menu chuột phải) → thông báo nhỏ "đã chạy". Dừng, autostart, mở hàng loạt không báo. */
+function userStartTunnel(tn: SavedTunnel) {
+  void startTunnel(tn.id).then((ok) => {
+    if (ok) toast(t("ssh.toastTunnelStarted", { name: tn.name || tunnelDesc(tn) }), { kind: "ok", detail: tunnelDesc(tn) });
+  });
+}
+function userStopTunnel(tn: SavedTunnel) {
+  void stopTunnel(tn.id);
 }
 
 const TunRow = memo(function TunRow({ tn, inFolder, sel, dragging, renaming, st, msg, api }: {
@@ -252,7 +267,7 @@ const TunRow = memo(function TunRow({ tn, inFolder, sel, dragging, renaming, st,
         className="icon-btn tun-toggle"
         onDoubleClick={(e) => e.stopPropagation()}
         title={on ? tr("ssh.stopTunnel") : tr("ssh.openTunnel")}
-        onClick={() => (on ? void stopTunnel(tn.id) : void startTunnel(tn.id))}
+        onClick={() => (on ? userStopTunnel(tn) : userStartTunnel(tn))}
       >
         {on ? <Square /> : <Play />}
       </button>
@@ -376,8 +391,8 @@ function Sidebar() {
   };
   const tunMenu = (tn: SavedTunnel): CtxItem[] => [
     isOn(tn.id)
-      ? { id: "stop", icon: <Square />, label: tr("ssh.stopTunnel"), action: () => void stopTunnel(tn.id) }
-      : { id: "start", icon: <Play />, label: tr("ssh.openTunnel"), action: () => void startTunnel(tn.id) },
+      ? { id: "stop", icon: <Square />, label: tr("ssh.stopTunnel"), action: () => userStopTunnel(tn) }
+      : { id: "start", icon: <Play />, label: tr("ssh.openTunnel"), action: () => userStartTunnel(tn) },
     // Đang bật (kể cả đang chờ tự nối lại / cảnh báo): giết tiến trình ssh hiện tại và mở mới ngay.
     ...(isOn(tn.id) ? [{ id: "restart", icon: <RefreshCw />, label: tr("ssh.reconnectTunnel"), action: () => void startTunnel(tn.id) }] : []),
     { id: "rename", icon: <Pencil />, label: tr("ssh.renameF2"), action: () => setRenamingTun(tn.id) },
@@ -532,6 +547,7 @@ function Sidebar() {
         renaming={renaming === h.id}
         jumpName={j ? j.name || j.host : undefined}
         api={hostApi}
+        hl={searching ? ql.replace(/^ssh\s+/, "") : undefined}
       />
     );
   };
@@ -626,11 +642,15 @@ function Sidebar() {
       </>)}
       <div className="side-head">
         <span>{!searching && recentShown.length > 0 ? tr("ssh.allHostsHead") : tr("ssh.hostsHead")}</span>
+        {searching && <span className="match-count">{tr("ssh.matchCount", { n: matched.length, total: hosts.length })}</span>}
         <span className="side-actions">
           <button className="icon-btn" title={tr("ssh.newFolder")} aria-label={tr("ssh.newFolder")} onClick={() => setEditingFolder(addFolder())}><FolderPlus /></button>
         </span>
       </div>
-      {hosts.length === 0 && folders.length === 0 && <div className="muted small pad">{tr("ssh.noHostsClickToAdd")}</div>}
+      {hosts.length === 0 && folders.length === 0 && (
+        <Empty size="sm" icon={<Server />} title={tr("ssh.emptyHostsTitle")} hint={tr("ssh.emptyHostsHint")}
+          action={<button onClick={() => openHostForm(newHost())}><Plus />{tr("ssh.addHost")}</button>} />
+      )}
 
       {/* Đang tìm: hiện phẳng mọi host khớp (bỏ qua nhóm/thu gọn). Không tìm: giữ cây thư mục. */}
       {searching ? (
@@ -696,7 +716,10 @@ function Sidebar() {
           <button className="icon-btn" title={tr("ssh.newFolder")} onClick={() => setEditingTunFolder(tunnelFolders.add())}><FolderPlus /></button>
         </span>
       </div>
-      {tunnels.length === 0 && tFolders.length === 0 && <div className="muted small pad">{tr("ssh.noTunnelsPortForward")}</div>}
+      {tunnels.length === 0 && tFolders.length === 0 && (
+        <Empty size="sm" icon={<ArrowLeftRight />} title={tr("ssh.emptyTunnelsTitle")} hint={tr("ssh.emptyTunnelsHint")}
+          action={<button onClick={() => setTunModal(newTunnel())}><Plus />{tr("ssh.addTunnel")}</button>} />
+      )}
       {tFolders.map((f) => {
         const inside = tunByFolder.get(f.id) ?? [];
         const running = inside.filter((tn) => isOn(tn.id)).length;

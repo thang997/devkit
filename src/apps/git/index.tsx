@@ -1,3 +1,6 @@
+import { fold, Hl } from "../../shell/Highlight";
+import { Empty } from "../../shell/Empty";
+import { CircleCheck } from "lucide-react";
 import { confirmDialog } from "../../shell/confirm";
 import { Welcome } from "../../shell/Welcome";
 import "./git.css";
@@ -18,7 +21,7 @@ import { Loading, Skeleton, Spinner } from "../../shell/Loading";
 import { rowKey } from "../../shell/listNav";
 import { git, errText, type Branch, type Commit, type FileChange, type GitAccount, type RemoteOp, type Status } from "./api";
 import { CommitSkeleton, CommitView, FileDiff } from "./DiffParts";
-import { Archive, ArchiveRestore, ArrowDownToLine, ArrowUpFromLine, Check, Cloud, CloudDownload, Copy, Download, Ellipsis, ExternalLink, EyeOff, FolderGit2, FolderOpen, GitBranch, GitBranchPlus, GitCommitHorizontal, GitMerge, History, LogIn, LogOut, Minus, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Settings, Trash2, Undo2, Upload, X } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, Cloud, CloudDownload, Copy, Download, ExternalLink, EyeOff, FolderGit2, FolderOpen, GitBranch, GitBranchPlus, GitCommitHorizontal, GitMerge, History, LogIn, LogOut, Minus, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Settings, Trash2, Undo2, Upload, X } from "lucide-react";
 import { joinMessage, splitMessage, SUMMARY_LIMIT, syncState } from "./sync";
 import { useIgnoreWs } from "./diffPrefs";
 import { recentKey, refreshAllSummaries, repoName, setSummaryFrom, useRepos, type Repo } from "./repos";
@@ -183,6 +186,11 @@ function ProgressSpinner({ progress }: { progress: ValueStore<string> }) {
   const p = progress.use();
   return <Spinner title={p || undefined} />;
 }
+/** Dòng phụ của nút đồng bộ khi đang chạy: tiến trình git (vd. "Receiving objects: 42%"), chưa có thì giữ chữ cũ. */
+function ProgressSub({ progress, fallback }: { progress: ValueStore<string>; fallback: string }) {
+  const p = progress.use();
+  return <>{p || fallback}</>;
+}
 
 /** Hành động của ô commit — truyền qua ref ổn định để `CommitBox` (memo) không vẽ lại theo RepoView. */
 interface CommitBoxApi {
@@ -225,6 +233,10 @@ const CommitBox = memo(function CommitBox({ api, suggestedMsg, branch, ready, ch
     : branch
       ? tr(checkedCount === 1 ? "git.commitOneFileTo" : "git.commitFilesTo", { n: checkedCount, branch })
       : tr(checkedCount === 1 ? "git.commitOneFile" : "git.commitFilesN", { n: checkedCount });
+  /** Một dòng như GitHub Desktop: "Commit 3 files to **feature/login**" (tên nhánh đậm). */
+  const labelNode = checkedCount && branch
+    ? rich(tr(checkedCount === 1 ? "git.commitOneFileToRich" : "git.commitFilesToRich"), { n: String(checkedCount), branch: <b>{branch}</b> })
+    : label;
   return (
     <div className="commit-box">
       <div className={`commit-summary${over ? " over" : ""}`}>
@@ -246,7 +258,7 @@ const CommitBox = memo(function CommitBox({ api, suggestedMsg, branch, ready, ch
         onKeyDown={onKey}
       />
       <button className="primary commit-btn" aria-busy={running === "commit" || undefined} disabled={!canCommit} onClick={commit} title={label}>
-        <BusyIcon on={running === "commit"} icon={<Check />} /><span className="ellipsis">{label}</span>
+        <BusyIcon on={running === "commit"} icon={<Check />} /><span className="ellipsis">{labelNode}</span>
       </button>
       {lastShort && (
         <div className="commit-last muted small">
@@ -776,6 +788,10 @@ function RepoView({ tab }: { tab: Tab }) {
     : sync.kind === "publish" ? tr("git.publishThisBranchIsnTOn")
     : `${tr("git.fetchDownloadNewCommitsFromRemote")} — ${fetchedAgo}`;
   const syncIcon = sync.kind === "push" ? <ArrowUpFromLine /> : sync.kind === "pull" ? <ArrowDownToLine /> : sync.kind === "publish" ? <Upload /> : <CloudDownload />;
+  /** Tên remote cạnh nhãn ("Fetch origin", "Pull origin"); Publish thì không ghi. */
+  const syncRemote = sync.kind === "publish" ? "" : status?.upstream ? status.upstream.split("/")[0] : "";
+  /** Dòng phụ: thời gian fetch lần cuối (Publish = nhánh chưa có trên remote). */
+  const syncSub = sync.kind === "publish" ? tr("git.syncNotOnRemote") : status?.fetchedAt ? tr("git.lastFetched", { ago: ago(status.fetchedAt) }) : tr("git.neverFetched");
   const syncLabel = tr(sync.kind === "push" ? "git.syncPush" : sync.kind === "pull" ? "git.syncPull" : sync.kind === "publish" ? "git.syncPublish" : "git.syncFetch");
   /** Thao tác đang chạy thuộc menu ⋯ (không phải nút chính) → vòng xoay ở nút ⋯. */
   const moreBusy = !!busyKey && busyKey !== syncOp && ["fetch", "pull", "push", "push-upstream", "merge", "stash", "pop"].includes(busyKey);
@@ -907,18 +923,36 @@ function RepoView({ tab }: { tab: Tab }) {
           {status?.upstream ? `→ ${status.upstream}` : status ? tr("git.noUpstream") : ""}
         </span>
         <span className="grow" />
-        {sync.kind === "fetch" && status && <span className="muted small git-fetched" title={fetchedAgo}>{fetchedAgo}</span>}
-        {/* MỘT nút đồng bộ chính đổi theo trạng thái (GitHub Desktop); các thao tác còn lại nằm trong menu ⋯. */}
-        <button
-          className="primary git-sync"
-          aria-busy={busyKey === syncOp || undefined}
-          disabled={!!busy || !status}
-          onClick={() => void remote(syncOp, remoteLog(syncOp))}
-          title={syncTitle}
-        >
-          <BusyIcon on={busyKey === syncOp} icon={syncIcon} progress={progress} />{syncLabel}
-          {sync.n > 0 && <span className="git-sync-n">{sync.n}</span>}
-        </button>
+        {/* MỘT nút đồng bộ ghép hai dòng (GitHub Desktop): "Fetch origin" / "1 d"; ▾ dính liền = menu thao tác khác
+            (Fetch/Pull/Push, Merge, Stash…). Rảnh (Fetch) = nền trung tính; có việc (Pull/Push/Publish) = nền xanh + số. */}
+        <div className={`git-sync-b${sync.kind === "fetch" ? "" : " act"}`} role="group">
+          <button
+            className="git-sync"
+            aria-busy={busyKey === syncOp || undefined}
+            disabled={!!busy || !status}
+            onClick={() => void remote(syncOp, remoteLog(syncOp))}
+            title={syncTitle}
+          >
+            <BusyIcon on={busyKey === syncOp} icon={syncIcon} progress={progress} />
+            <span className="gs-tx">
+              <span className="gs-t1"><span className="ellipsis">{syncLabel}{syncRemote && ` ${syncRemote}`}</span>{sync.n > 0 && <span className="git-sync-n">{sync.n}</span>}</span>
+              <span className="gs-t2 ellipsis">{busyKey === syncOp ? <ProgressSub progress={progress} fallback={syncSub} /> : syncSub}</span>
+            </span>
+          </button>
+          <button
+            className={`git-sync-dd${moreMenu ? " on" : ""}`}
+            aria-haspopup="menu"
+            aria-expanded={!!moreMenu}
+            aria-busy={moreBusy || undefined}
+            title={tr("git.moreActions")}
+            aria-label={tr("git.moreActions")}
+            onClick={(e) => {
+              if (moreMenu || Date.now() - moreClosedAt.current < 250) return;
+              const r = (e.currentTarget.parentElement ?? e.currentTarget).getBoundingClientRect();
+              setMoreMenu({ x: r.right - 240, y: r.bottom + 4 });
+            }}
+          ><BusyIcon on={moreBusy} icon={<ChevronDown />} progress={busyKey === "fetch" || busyKey === "pull" || busyKey.startsWith("push") ? progress : undefined} /></button>
+        </div>
         <button
           className="icon-btn"
           aria-busy={reloading || (!!busy && !busyKey) || undefined}
@@ -926,19 +960,6 @@ function RepoView({ tab }: { tab: Tab }) {
           onClick={() => { setReloading(true); void refresh(true).finally(() => setReloading(false)); }}
           title={tr("git.reloadStatus")}
         ><BusyIcon on={reloading || (!!busy && !busyKey)} icon={<RefreshCw />} /></button>
-        <button
-          className={`icon-btn${moreMenu ? " on" : ""}`}
-          aria-haspopup="menu"
-          aria-expanded={!!moreMenu}
-          aria-busy={moreBusy || undefined}
-          title={tr("git.moreActions")}
-          aria-label={tr("git.moreActions")}
-          onClick={(e) => {
-            if (moreMenu || Date.now() - moreClosedAt.current < 250) return;
-            const r = e.currentTarget.getBoundingClientRect();
-            setMoreMenu({ x: r.right - 240, y: r.bottom + 4 });
-          }}
-        ><BusyIcon on={moreBusy} icon={<Ellipsis />} progress={busyKey === "fetch" || busyKey === "pull" || busyKey.startsWith("push") ? progress : undefined} /></button>
       </div>
 
       {error && <div className="error-box pre">{error}</div>}
@@ -1082,7 +1103,7 @@ function RepoView({ tab }: { tab: Tab }) {
                 api={fileApi}
               />
             )}
-            {status && !files.length && <div className="muted small pad">{tr("git.noChanges")}</div>}
+            {status && !files.length && <Empty icon={<CircleCheck />} title={tr("git.noChangesTitle")} hint={tr("git.noChangesHint")} />}
           </FileScrollBox>
           <CommitBox
             api={boxApi}
@@ -1831,7 +1852,6 @@ function GitTab({ tab }: { tab: Tab }) {
 const RECENT_MAX = 5;
 
 /** Bỏ dấu tiếng Việt + chữ thường để lọc repo. */
-const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
 
 function GitEmpty() {
   const tr = useT();
@@ -1905,7 +1925,7 @@ function GitEmpty() {
                 onMouseMove={() => { if (i !== cur) setSel(i); }}
                 title={r.path}
               >
-                <FolderGit2 /><span className="grow ellipsis">{r.name}</span>
+                <FolderGit2 /><span className="grow ellipsis"><Hl text={r.name} q={q} /></span>
                 {i < nRecent && <span className="empty-repo-ago muted">{ago(at(r))}</span>}
               </button>
               </Fragment>

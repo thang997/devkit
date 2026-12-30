@@ -80,11 +80,25 @@
 .git-toolbar { flex-wrap: wrap; row-gap: 6px; }
 .git-toolbar > button, .git-toolbar > .picker { flex-shrink: 0; }
 .git-toolbar .git-upstream { flex: 0 1 auto; min-width: 40px; max-width: 260px; }
-.git-toolbar .git-fetched { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Nút đồng bộ chính (Push n / Pull n / Publish branch / Fetch) — khối xanh duy nhất của màn hình. */
-.git-sync { padding-left: 12px; padding-right: 12px; }
-.git-sync-n { font-size: 11px; font-weight: 600; line-height: 16px; padding: 0 6px; border-radius: 2em; background: #ffffff30; }
+/* Nút đồng bộ ghép hai dòng (kiểu GitHub Desktop): [icon  Fetch origin / Last fetched 1 d | ▾].
+   Nền LUÔN trung tính; có việc (.act: Pull n / Push n / Publish) = icon màu nhấn + số trong viên xanh.
+   ▾ = menu thao tác khác (thay nút ⋯). CAO BẰNG ô chọn repo/nhánh: `align-self: stretch` lấy chiều cao dòng thanh công cụ
+   (= nút Picker), chữ hai dòng nhỏ lại cho vừa. */
+.git-sync-b { display: inline-flex; flex-shrink: 0; align-self: stretch; border: 1px solid var(--line); border-radius: 3px; background: var(--bg-3); color: var(--fg); overflow: hidden; }
+:root[data-theme="light"] .git-sync-b { background: var(--float-bg); border-color: #dcdce1; }
+.git-sync-b > button, .git-sync-b > button:disabled:hover { height: 100%; border: 0; border-radius: 0; background: none; color: inherit; }
+.git-sync-b > button:hover { background: var(--line); }
+:root[data-theme="light"] .git-sync-b > button:hover { background: var(--float-hover); }
+.git-sync { gap: 8px; padding: 0 10px 0 9px; min-width: 150px; max-width: 240px; text-align: left; }
+.git-sync-dd { width: 26px; padding: 0; justify-content: center; color: var(--muted) !important; border-left: 1px solid var(--line) !important; }
+.git-sync-dd.on { background: var(--line) !important; }
+.gs-tx { display: flex; flex-direction: column; min-width: 0; line-height: 1.1; }
+.gs-t1 { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 12px; }
+.gs-t2 { font-size: 10px; font-weight: 400; color: var(--muted); }
+.git-sync-n { flex: none; font-size: 11px; font-weight: 600; line-height: 13px; padding: 0 5px; border-radius: 2em; background: var(--primary); color: #fff; }
+/* Có việc (Pull/Push/Publish): nền vẫn trung tính như phương án B — chỉ icon màu nhấn + số trong viên xanh. */
+.git-sync-b.act .git-sync > svg.lucide { color: var(--accent); }
 
 .history-list { overflow-x: hidden; }
 
@@ -265,7 +279,9 @@
 .pane.narrow > .git-left-tabs { margin: 0; padding: 0 4px; flex: 0 0 auto; }
 .git-left-tabs { overflow: hidden; }
 /* Cột hẹp: nút co được (min-width 0), chữ cắt …, icon + số giữ nguyên → gạch dưới tab không tràn sang cột bên. */
-.git-left-tabs button { flex: 1 1 auto; min-width: 0; justify-content: center; padding: 7px 6px; overflow: hidden; white-space: nowrap; }
+.git-left-tabs button { flex: 1 1 auto; min-width: 0; justify-content: center; padding: 3px 6px; font-size: 12px; overflow: hidden; white-space: nowrap; }
+.git-left-tabs button > svg.lucide { width: 13px; height: 13px; }
+.pane.narrow > .git-left-tabs { padding: 3px 4px; }
 .git-left-tabs button > svg.lucide, .git-left-tabs .badge { flex: none; }
 .git-left-tabs button > .ellipsis { min-width: 0; }
 .git-left-tabs .badge { margin-left: 2px; }
@@ -284,7 +300,8 @@
 .commit-summary.over .commit-count { color: var(--warn); font-weight: 600; }
 .commit-summary.over input { border-color: var(--warn); }
 .commit-desc { min-height: 64px; resize: vertical; }
-.commit-btn { width: 100%; min-width: 0; white-space: nowrap; }
+.commit-btn { width: 100%; min-width: 0; white-space: nowrap; height: 26px; padding-top: 0; padding-bottom: 0; font-size: 12.5px; }
+.commit-btn b { font-weight: 700; }
 .commit-last { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; }
 .commit-last button.link-btn:disabled { color: var(--muted); }
 .commit-pushed { display: inline-flex; color: var(--muted); }
@@ -308,3 +325,7 @@
 
 /* Khung diff chưa chọn gì / file nhị phân (không dùng .empty chung). */
 .git-diff-empty { flex: 1; display: grid; place-items: center; padding: 20px; text-align: center; }
+/* Nút đồng bộ căn TRÁI (quy tắc chung `button:has(> svg.lucide)` căn giữa, độ ưu tiên cao hơn class đơn); nút Commit giữ căn GIỮA. */
+.git-sync-b > button.git-sync { justify-content: flex-start; gap: 8px; }
+.git-sync-b > button.git-sync-dd { justify-content: center; }
+.gs-tx { align-items: flex-start; text-align: left; }

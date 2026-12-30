@@ -64,10 +64,6 @@
         "role": "primary",
         "displayName": "Selection Wash"
       },
-      "tab-marker": {
-        "role": "secondary",
-        "displayName": "Tab Coral"
-      },
       "ok": {
         "role": "signal",
         "displayName": "Ok Green",

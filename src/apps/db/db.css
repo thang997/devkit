@@ -19,7 +19,6 @@
 /* Picker "database đang chạy query". */
 .db-active { display: inline-flex; }
 /* Gợi ý phím trong nút Run. */
-.db-kbd { font-size: 10px; font-weight: 400; opacity: .75; }
 /* Đang đặt giới hạn thời gian câu lệnh → nhãn nhỏ cạnh nút Lưu (bấm để sửa). */
 .db-timeout-badge { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--muted); }
 .db-timeout-badge svg.lucide { width: 13px; height: 13px; }
@@ -27,7 +26,9 @@
 /* Thanh tab query (nhiều ô SQL trong một kết nối) — dính sát ô soạn bên dưới (bù gap của .view). */
 .db-qtabs { flex: 0 0 auto; gap: 0; padding: 0 4px; margin-bottom: -8px; overflow-x: auto; overflow-y: hidden; }
 .db-qtab { display: inline-flex; align-items: center; max-width: 220px; min-width: 0; flex: 0 0 auto; }
-.db-qtab.on { box-shadow: inset 0 -2px var(--tab-marker); }
+.db-qtab:hover { background: var(--bg-3); }
+.db-qtab.on { background: var(--sel); }
+.subtabs .db-qtab > button, .subtabs .db-qtab > button:hover { background: none; }
 .subtabs .db-qtab > button[role="tab"] { display: inline-flex; align-items: center; gap: 5px; min-width: 0; padding: 5px 2px 5px 10px; box-shadow: none; }
 .subtabs .db-qtab.on > button[role="tab"] { color: var(--fg); }
 .db-qtab-x { visibility: hidden; }
@@ -49,6 +50,11 @@
 .db-tables { width: 220px; display: flex; flex-direction: column; border-right: 1px solid var(--line); background: var(--bg-2); }
 
 .db-tables input { margin: 8px; }
+/* Ô lọc bảng: nút X + số bảng khớp nằm trong ô (bên phải). */
+.db-filter { position: relative; margin: 8px; display: flex; }
+.db-tables .db-filter > input { margin: 0; flex: 1; min-width: 0; padding-right: 72px; }
+.db-filter-tail { position: absolute; right: 2px; top: 0; bottom: 0; display: flex; align-items: center; gap: 4px; }
+.db-filter-tail .icon-btn { width: 20px; height: 20px; padding: 0; }
 
 .db-table-list { flex: 1; overflow: auto; }
 
@@ -342,6 +348,9 @@ body.er-dragging, body.er-dragging * { cursor: grabbing !important; user-select:
 .grid-filter > .icon-btn svg.lucide { width: 12px; height: 12px; }
 .result-bar .grid-hint { display: inline-flex; align-items: center; gap: 4px; min-width: 0; flex: 0 1 auto; margin-left: 0; }
 .grid-hint-table { color: var(--fg); }
+/* Truy vấn trả 0 dòng: ô gộp mọi cột chứa <Empty>, nội dung dính mép trái khung cuộn (bảng có thể rộng hơn khung). */
+.grid-pad td.grid-empty-cell { padding: 0 !important; border: none; background: transparent; }
+.grid-empty { position: sticky; left: 0; width: max-content; max-width: 100%; font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif; white-space: normal; }
 .grid-pad td.grid-filter-none { padding: 14px !important; color: var(--muted); text-align: center; font-style: italic; }
 
 /* Lưới kết quả: số căn phải, dòng đang chọn tô nhẹ. */

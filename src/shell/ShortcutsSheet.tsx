@@ -15,8 +15,13 @@ const GROUPS: { title: TKey; items: Row[] }[] = [
     items: [
       { keys: "Ctrl+Space", label: "keys.launcher" },
       { keys: "Ctrl+1 … 9", label: "keys.appByOrder" },
+      { keys: "Alt+Q", label: "keys.switcher" },
+      { keys: "Ctrl+Alt+B", label: "keys.rail" },
       { keys: "Ctrl+Tab · Ctrl+PgUp/PgDn", label: "keys.switchTab" },
       { keys: "Ctrl+W", label: "keys.closeTab" },
+      { keys: "Middle-click", label: "keys.middleCloseTab" },
+      { keys: "Drag", label: "keys.dragTab" },
+      { keys: "Ctrl+Shift+T", label: "keys.reopenTab" },
       { keys: "Ctrl+Shift+W", label: "keys.closeApp" },
       { keys: "Ctrl+B", label: "keys.sidebar" },
       { keys: "Ctrl+`", label: "keys.outputPanel" },

@@ -58,9 +58,9 @@ const uid = () => `e${Date.now().toString(36)}${Math.random().toString(36).slice
 const baseName = (p: string) => p.slice(Math.max(p.lastIndexOf("\\"), p.lastIndexOf("/")) + 1);
 const log = (s: string) => useWorkbench.getState().log(s);
 
-/* ── Tiêu đề tab: "● tên" khi chưa lưu ── */
+/* ── Tab: cờ `dirty` = chấm "chưa lưu" ở chỗ nút X (thanh tab chung) ── */
 function syncTitle(d: EdDoc) {
-  useWorkbench.getState().updateTab(d.id, { title: `${d.dirty ? "● " : ""}${d.name}`, payload: { path: d.path ?? "" } });
+  useWorkbench.getState().updateTab(d.id, { title: d.name, dirty: d.dirty, payload: { path: d.path ?? "" } });
 }
 
 export function patchDoc(id: string, p: Partial<EdDoc>) {
@@ -78,7 +78,7 @@ export function patchDoc(id: string, p: Partial<EdDoc>) {
 function addTab(d: EdDoc, text: string) {
   docs.set(d.id, d);
   initial.set(d.id, text);
-  useWorkbench.getState().openTab({ id: d.id, appId: "editor", title: `${d.dirty ? "● " : ""}${d.name}`, payload: { path: d.path ?? "" } });
+  useWorkbench.getState().openTab({ id: d.id, appId: "editor", title: d.name, dirty: d.dirty, payload: { path: d.path ?? "" } });
   saveSession();
   emit();
 }
@@ -252,7 +252,7 @@ export function restoreSession(activate = true) {
       const app = st.apps.editor;
       const have = new Set(app.tabs.map((x) => x.id));
       const add = fresh.filter((e) => !have.has(e.id))
-        .map((e) => ({ id: e.id, appId: "editor" as const, title: `${e.dirty ? "● " : ""}${e.name}`, payload: { path: e.path ?? "" } }));
+        .map((e) => ({ id: e.id, appId: "editor" as const, title: e.name, dirty: e.dirty, payload: { path: e.path ?? "" } }));
       const tabs = [...add, ...app.tabs];
       const activeTabId = activate ? (app.activeTabId ?? add[add.length - 1]?.id ?? null) : app.activeTabId;
       return { apps: { ...st.apps, editor: { ...app, tabs, activeTabId } } };

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { AppId, Tab } from "../apps/types";
+import { recordRecent } from "./recent";
 
 /** Trạng thái riêng của từng mini app (dùng bởi TabbedLayout). */
 export interface AppState {
@@ -57,8 +58,10 @@ interface WorkbenchState {
   /** Mở tab trong app của nó (tự chuyển sang app đó); nếu đã có tab cùng id thì chỉ chuyển sang. */
   openTab: (tab: Tab) => void;
   closeTab: (id: string) => void;
-  /** Đổi tiêu đề / payload / cờ của tab (vd. Editor thêm dấu "●" khi chưa lưu, đổi tên sau "Lưu thành"). */
+  /** Đổi tiêu đề / payload / cờ của tab (vd. `dirty` = chấm "chưa lưu" thay nút X, đổi tên sau "Lưu thành"). */
   updateTab: (id: string, patch: Partial<Pick<Tab, "title" | "payload" | "danger" | "label" | "badge" | "dirty">>) => void;
+  /** Kéo-thả trên thanh tab: đưa tab `id` tới vị trí `to` (chỉ số trong danh sách SAU khi đã gỡ tab đó ra) của cùng app. */
+  moveTab: (id: string, to: number) => void;
   /** Đóng mọi tab khác trong cùng app, giữ lại tab `id`. */
   closeOtherTabs: (id: string) => void;
   /** Đóng toàn bộ tab của một app. */
@@ -112,6 +115,7 @@ export const useWorkbench = create<WorkbenchState>((set) => ({
 
   openTab: (tab) =>
     set((s) => {
+      recordRecent(tab); // "Gần đây" của launcher (store/recent.ts)
       const a = s.apps[tab.appId];
       const tabs = a.tabs.some((t) => t.id === tab.id) ? a.tabs : [...a.tabs, tab];
       return {
@@ -138,6 +142,18 @@ export const useWorkbench = create<WorkbenchState>((set) => ({
       if (!appId) return {};
       const a = s.apps[appId];
       return { apps: { ...s.apps, [appId]: { ...a, tabs: a.tabs.map((t) => (t.id === id ? { ...t, ...patch } : t)) } } };
+    }),
+  moveTab: (id, to) =>
+    set((s) => {
+      const appId = ownerOf(s.apps, id);
+      if (!appId) return {};
+      const a = s.apps[appId];
+      const from = a.tabs.findIndex((t) => t.id === id);
+      const rest = a.tabs.filter((t) => t.id !== id);
+      const at = Math.max(0, Math.min(to, rest.length));
+      if (at === from) return {};
+      rest.splice(at, 0, a.tabs[from]);
+      return { apps: { ...s.apps, [appId]: { ...a, tabs: rest } } };
     }),
   focusTab: (id) =>
     set((s) => {
@@ -202,6 +218,26 @@ export async function runQuitGuards(only?: AppId): Promise<boolean> {
   return true;
 }
 
+/* ── Mở lại tab vừa đóng (Ctrl+Shift+T) ──
+ * Ghi tab NGƯỜI DÙNG đóng (qua requestCloseTabs) vào ngăn xếp của cửa sổ này; mở lại = openTab cùng payload.
+ * Bỏ qua Editor: đóng tab là xoá nội dung/bản nháp (store.ts onTabsChanged) — mở lại chỉ ra tab trống; Editor có File gần đây. */
+const NO_REOPEN: AppId[] = ["editor"];
+const closedTabs: Tab[] = [];
+/** Mở lại tab đóng gần nhất (ưu tiên của app đang xem). Trả về tab đã mở hoặc null. */
+export function reopenClosedTab(): Tab | null {
+  const s = useWorkbench.getState();
+  let i = closedTabs.length - 1;
+  if (s.activeApp) {
+    const j = closedTabs.map((t) => t.appId).lastIndexOf(s.activeApp);
+    if (j >= 0) i = j;
+  }
+  const tab = closedTabs.splice(i, 1)[0];
+  if (!tab) return null;
+  s.openTab(tab);
+  return tab;
+}
+
+/** Thao tác đóng của người dùng (X, Ctrl+W, chuột giữa, menu) — ghi lại để Ctrl+Shift+T mở lại; không báo toast. */
 export async function requestCloseTabs(ids: string[]) {
   const s = useWorkbench.getState();
   const byApp = new Map<AppId, string[]>();
@@ -212,6 +248,11 @@ export async function requestCloseTabs(ids: string[]) {
   for (const [appId, list] of byApp) {
     const guard = closeGuards.get(appId);
     const ok = guard ? await guard(list) : list;
-    for (const id of ok) useWorkbench.getState().closeTab(id);
+    for (const id of ok) {
+      const tab = useWorkbench.getState().apps[appId].tabs.find((t) => t.id === id);
+      if (tab && !NO_REOPEN.includes(appId)) closedTabs.push(tab);
+      useWorkbench.getState().closeTab(id);
+    }
+    closedTabs.splice(0, Math.max(0, closedTabs.length - 20));
   }
 }

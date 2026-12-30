@@ -10,7 +10,7 @@ pub const APP_COMMANDS: &[(&str, &[&str])] = &[
     (
         "shell",
         &["app_info", "app_claim", "config_export", "config_import", "pdf_has_pending", "editor_has_pending", "update_status", "update_check", "update_install",
-            "tray_close_request", "tray_set_lang"],
+            "tray_close_request", "tray_set_lang", "home_bg_get", "tunnel_bg_home"],
     ),
     (
         "git",
@@ -78,7 +78,7 @@ pub const APP_COMMANDS: &[(&str, &[&str])] = &[
     ),
     (
         "settings",
-        &["app_data_dir", "app_open_data_dir", "ai_key_save", "ai_key_has", "ai_key_forget", "ai_key_reveal", "ai_key_test", "webtr_save_key", "webtr_forget_key", "webtr_deepl_usage", "pdf_open_url",
+        &["app_data_dir", "app_open_data_dir", "home_bg_pick", "home_bg_clear", "ai_key_save", "ai_key_has", "ai_key_forget", "ai_key_reveal", "ai_key_test", "webtr_save_key", "webtr_forget_key", "webtr_deepl_usage", "pdf_open_url",
             "mcp_status", "mcp_settings_set"],
     ),
     // Cửa sổ ẩn `mcp` (MCP server, mcp.rs) — ngoài nhóm này còn được cấp db/redis/ssh/http (perms.rs).

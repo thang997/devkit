@@ -37,6 +37,7 @@ mod mcp;
 mod webtr;
 mod update;
 mod legacy;
+mod homebg;
 
 /// Lệnh mẫu để UI kiểm tra cầu nối Rust ↔ webview.
 /// Các module git / http / ssh sẽ đăng ký lệnh của mình vào đây.
@@ -154,6 +155,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             app_data_dir,
             app_open_data_dir,
+            homebg::home_bg_pick,
+            homebg::home_bg_get,
+            homebg::home_bg_clear,
             aikeys::ai_key_save,
             aikeys::ai_key_has,
             aikeys::ai_key_forget,
@@ -295,6 +299,7 @@ fn main() {
             tunsup::tunnel_bg_start,
             tunsup::tunnel_bg_stop,
             tunsup::tunnel_bg_list,
+            tunsup::tunnel_bg_home,
             tunsup::tunnel_bg_autostart_save,
             tunsup::tunnel_bg_known,
             tray::tray_close_request,

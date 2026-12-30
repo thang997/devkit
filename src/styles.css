@@ -26,7 +26,6 @@
   --ok: #3fb950;
   --warn: #d29922;
   --sel: #1f6feb33;
-  --tab-marker: #f78166;                     /* gạch chân tab / sub-tab đang mở (Tab Coral) */
   --shadow-float: 0 8px 24px #010409cc;      /* lớp nổi: picker, menu chuột phải, gợi ý SQL */
   /* Lớp nổi (dropdown Picker / Combo, menu chuột phải, gợi ý SQL, tooltip biến…): nền, viền, mục đang rê / đang chọn bằng phím. */
   --float-bg: var(--bg-2);
@@ -68,7 +67,6 @@
   --ok: #1a7f37;
   --warn: #9a6700;
   --sel: #0969da22;
-  --tab-marker: #fd8c73;
   --shadow-float: 0 1px 3px #0000000f, 0 10px 28px #0000001a;  /* bóng mềm, lan rộng — không viền xám đậm */
   /* Lớp nổi sáng kiểu Windows 11: nền trắng, viền rất nhạt, rê chuột = xám nhạt (không khối xanh đậm). */
   --float-bg: #ffffff;
@@ -212,19 +210,35 @@ input::placeholder, textarea::placeholder { color: #7d8590; } /* 5:1 trên --bg-
 .tree-rename { flex: 1; padding: 1px 6px; min-width: 0; }
 
 .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.tabbar { display: flex; background: var(--bg); border-bottom: 1px solid var(--line); overflow-x: auto; min-height: 34px; }
+.tabbar { display: flex; background: var(--bg); border-bottom: 1px solid var(--line); overflow: hidden; min-height: 34px; }
+/* Dải tab cuộn ngang riêng → nút "Tất cả tab" (ChevronDown) đứng yên ở cuối thanh. Tab co tới 90px rồi mới tràn. */
+.tab-strip { display: flex; flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.tab-strip > .tab { flex: 0 1 auto; min-width: 90px; }
+.tab-list-btn { flex: none; border: none; border-left: 1px solid var(--line); border-radius: 0; background: none; padding: 0 8px; color: var(--muted); }
+.tab-list-btn:hover { background: var(--bg-2); color: var(--fg); }
 .tab {
   display: flex; align-items: center; gap: 6px; padding: 0 8px 0 12px; max-width: 220px;
   border-right: 1px solid var(--line); cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent;
 }
 .tab:hover { background: var(--bg-2); }
-.tab.on { background: var(--bg-2); color: var(--fg); border-bottom-color: var(--tab-marker); }
+/* Tab đang mở: nền --sel như hàng đang chọn ở sidebar (không gạch chân); tab PROD vẫn gạch đỏ (tín hiệu). */
+.tab.on { background: var(--sel); color: var(--fg); }
+.tab.on:hover { background: color-mix(in srgb, var(--primary) 26%, transparent); }
 .tab.danger { border-bottom-color: var(--danger); }
 .tab .x { border: none; background: none; padding: 0 4px; opacity: .5; border-radius: 3px; }
 .tab .x:hover { opacity: 1; background: var(--line); }
 /* Tab tuỳ chọn: nhãn nhỏ trước chữ (method HTTP, màu theo .m-*) + chấm "chưa lưu" (Tab.badge / Tab.dirty). */
 .tab-badge { flex: none; font-size: 10px; font-weight: 700; }
 .tab-dirty { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--fg); opacity: .7; }
+/* Chấm "chưa lưu" nằm trong nút X, cùng ô 13px với icon X (không đổi bề rộng tab); rê chuột vào tab → hiện X. */
+.tab .x .tab-dirty { width: 13px; height: 13px; background: none; opacity: 1; display: inline-flex; align-items: center; justify-content: center; }
+.tab .x .tab-dirty::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.tab.dirty:not(:hover) .x { opacity: .85; }
+.tab.dirty:not(:hover) .x svg.lucide { display: none; }
+.tab.dirty:hover .x .tab-dirty { display: none; }
+/* Kéo-thả sắp tab: vạch chỉ chỗ thả (cùng màu .drop-before của danh sách, dựng đứng). */
+.tab.drop-before { box-shadow: inset 2px 0 0 var(--primary); }
+.tab.drop-after { box-shadow: inset -2px 0 0 var(--primary); }
 
 .workspace { flex: 1; min-height: 0; background: var(--bg-2); position: relative; }
 .tab-host { position: absolute; inset: 0; overflow: auto; }
@@ -288,9 +302,12 @@ input::placeholder, textarea::placeholder { color: #7d8590; } /* 5:1 trên --bg-
 .picker-item.m-DELETE, .picker-item.m-HEAD, .picker-item.m-OPTIONS { font-weight: 700; }
 
 .subtabs { display: flex; align-items: center; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+/* Tab con: như hàng sidebar — rê = nền --bg-3, đang mở = nền --sel (không gạch chân), VUÔNG như tab trên thanh tab và hàng
+   sidebar (trước đây bo 3px → tab trên vuông, tab con tròn, lệch nhau). Nhóm nút .ax-seg vẫn bo như nút. */
 .subtabs button { border: none; background: none; color: var(--muted); border-radius: 0; }
-.subtabs button:hover { background: none; color: var(--fg); border: none; }
-.subtabs button.on { color: var(--fg); box-shadow: inset 0 -2px var(--tab-marker); border-radius: 0; }
+.subtabs button:hover { background: var(--bg-3); color: var(--fg); border: none; }
+.subtabs button.on { color: var(--fg); background: var(--sel); }
+.subtabs button.on:hover { background: color-mix(in srgb, var(--primary) 26%, transparent); }
 
 .url { font-family: "Cascadia Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Ubuntu Mono", monospace; }
 .method { font-size: 10px; font-weight: 700; width: 44px; }
@@ -393,6 +410,22 @@ kbd {
 /* ── Launcher (màn hình chính + Ctrl+Space) ────── */
 .home { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding-top: 12vh; gap: 6px; background: var(--bg); }
 .home h1 { margin: 0; font-weight: 600; }
+/* Ảnh nền màn hình chính (Launcher HomeBackdrop, Settings → Chung): nằm dưới nội dung trong .home (isolation), lớp phủ màu nền
+   theme với độ đậm --home-dim để tiêu đề / chữ phụ vẫn đọc được; hộp launcher giữ nền đặc. */
+.home { isolation: isolate; }
+.home-bg { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.home-bg-img { position: absolute; inset: 0; background-position: center; background-size: cover; background-repeat: no-repeat; }
+.home-bg::after { content: ""; position: absolute; inset: 0; background: var(--bg); opacity: var(--home-dim, .5); }
+/* Có ảnh nền: chữ nằm thẳng trên ảnh (tiêu đề, dòng phụ, dòng phím tắt) đổi sang màu chữ chính + quầng màu nền theme
+   — màu phụ --muted chìm vào ảnh xám, khó đọc. */
+.home:has(> .home-bg) > :is(h1, p) { color: var(--fg); text-shadow: 0 0 2px var(--bg), 0 0 6px var(--bg), 0 0 12px var(--bg); }
+.home:has(> .home-bg) .home-version { color: var(--fg); }
+.home:has(> .home-bg) > p kbd { text-shadow: none; }
+/* Ảnh nền trong app (AppBackdrop): phủ LÊN mọi thứ (kể cả modal, menu) nhưng không nhận chuột; độ đậm đặt inline. */
+.app-bg { position: fixed; inset: 0; z-index: 5000; overflow: hidden; pointer-events: none; --app-bg-k: .3; opacity: calc(var(--app-bg-a, .5) * var(--app-bg-k)); }
+/* Theme sáng: nền trắng nên cùng độ đậm ảnh "đè" hết giao diện → hệ số thấp hơn + multiply (chỉ nhuộm vùng sáng,
+   chữ tối không bị phủ nhạt đi). */
+:root[data-theme="light"] .app-bg { --app-bg-k: .12; mix-blend-mode: multiply; }
 .launcher-backdrop { position: fixed; inset: 0; background: #010409b3; display: flex; justify-content: center; padding-top: 80px; z-index: 10; }
 .launcher {
   width: 600px; max-height: 460px; display: flex; flex-direction: column; align-self: flex-start;
@@ -402,6 +435,116 @@ kbd {
 }
 /* Màn hình chính xếp dọc (flex column) → flex-start ở trên sẽ đẩy hộp sang trái; căn giữa lại. */
 .launcher.inline { margin: 12px 0; max-height: 60vh; align-self: center; width: min(600px, 90%); }
+
+/* ── Màn hình chính dạng bảng điều khiển (shell/HomeDash.tsx) ──────────────
+   Trái: tên + lời chào, ô tìm, Tiếp tục, Đang chạy nền. Phải: app theo nhóm. Nền gradient xanh–tím (thay được bằng ảnh nền
+   ở Settings → Chung: .home-bg nằm trên .home-grad); khối nổi bán trong suốt để thấy nền. Ctrl+Space trong app KHÔNG dùng cái này. */
+.home.home-dash { display: grid; grid-template-columns: minmax(320px, 400px) 1fr; align-items: stretch; padding: 0; gap: 0; }
+.home-grad { position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(1200px 600px at 20% 10%, #1f6feb55, transparent 60%),
+    radial-gradient(900px 500px at 85% 80%, #a371f744, transparent 60%),
+    linear-gradient(160deg, #0b1a33, #160d2b 60%, #0d1117); }
+.home-grad::after { content: ""; position: absolute; inset: 0; background: var(--bg); opacity: .45; }
+:root[data-theme="light"] .home-grad { background:
+    radial-gradient(1200px 600px at 20% 10%, #0969da26, transparent 60%),
+    radial-gradient(900px 500px at 85% 80%, #8250df1f, transparent 60%),
+    linear-gradient(160deg, #eef3fb, #f3eefb 60%, #f8f8f9); }
+:root[data-theme="light"] .home-grad::after { opacity: .2; }
+.home-left { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 22px; padding: 36px 24px 24px;
+  background: color-mix(in srgb, var(--bg-2) 78%, transparent); border-right: 1px solid var(--line); backdrop-filter: blur(10px); }
+.home-right { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 26px; padding: 36px 40px 20px; }
+.home-brand h1 { margin: 0; font-size: 24px; font-weight: 600; }
+.home-hello { color: var(--muted); margin-top: 4px; }
+.home-dash .launcher.inline { width: 100%; margin: 0; align-self: stretch; max-height: none; flex: none; }
+.home-dash .launcher.inline.idle .launcher-list { display: none; }
+.home-dash .launcher.inline:not(.idle) { flex: 1 1 auto; min-height: 0; }
+.home-dash .launcher.inline input { background: var(--bg-1); }
+.home-sec { display: flex; flex-direction: column; min-width: 0; }
+.home-label { font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+.home-list { display: flex; flex-direction: column; border: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 85%, transparent); }
+.home-row { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--line); cursor: pointer; min-width: 0; }
+.home-row:last-child { border-bottom: 0; }
+.home-row:hover, .home-row:focus-visible { background: var(--bg-3); outline: none; }
+.home-row.prod { background: color-mix(in srgb, var(--danger) 8%, transparent); }
+.home-row-ic { display: inline-flex; flex: none; }
+.home-row-ic svg.lucide, .home-row-ic .app-ic { width: 16px; height: 16px; }
+.home-row .launcher-recent-badge { margin-right: 6px; }
+.home-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.home-row-sub { color: var(--muted); font-size: 12px; }
+.home-row .launcher-close { visibility: hidden; }
+.home-row:hover .launcher-close, .home-row:focus-within .launcher-close { visibility: visible; }
+.home-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--ok); }
+.home-dot.warn { background: var(--warn); }
+.home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+button.home-app { display: flex; align-items: center; gap: 12px; padding: 12px 14px; height: auto; text-align: left; border-radius: 0;
+  border: 1px solid var(--line); background: color-mix(in srgb, var(--bg-2) 85%, transparent); color: var(--fg); font-weight: normal; min-width: 0; }
+button.home-app:hover { background: var(--bg-3); }
+.home-app-ic { width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 3px; }
+.home-app-ic svg.lucide, .home-app-ic .app-ic { width: 20px; height: 20px; }
+.home-app-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.home-app-text b { font-weight: 600; }
+.home-app-text span { color: var(--muted); font-size: 11.5px; }
+/* Phím tắt chỉ hiện khi rê / focus — thường trực thì chiếm chỗ, mô tả app bị cắt cụt. */
+.home-app kbd { flex: none; opacity: .75; display: none; }
+button.home-app:hover kbd, button.home-app:focus-visible kbd { display: inline-block; }
+.home-foot { margin-top: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+:root[data-theme="light"] .home-left { background: color-mix(in srgb, #ffffff 70%, transparent); }
+:root[data-theme="light"] button.home-app { background: color-mix(in srgb, #ffffff 80%, transparent); }
+:root[data-theme="light"] button.home-app:hover { background: var(--float-hover); }
+/* Cửa sổ hẹp: một cột (trái trên, app dưới). */
+@media (max-width: 860px) {
+  .home.home-dash { grid-template-columns: 1fr; overflow: auto; }
+  .home-left, .home-right { overflow: visible; }
+  .home-left { border-right: 0; border-bottom: 1px solid var(--line); }
+}
+
+/* ── Màn hình chính kiểu tối giản (shell/HomeDock.tsx) ── đồng hồ + ô tìm + dock icon app + chip gần đây.
+   Khối bắt đầu ở 14vh (không căn giữa dọc) → gõ tìm hiện danh sách thì ô tìm KHÔNG nhảy chỗ. */
+.home.home-dock { display: block; padding: 0; overflow: auto; }
+.dock-wrap { position: relative; min-height: 100%; display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 14vh 24px 32px; }
+.dock-clock { text-align: center; }
+.dock-time { font-size: 64px; font-weight: 300; letter-spacing: -1px; line-height: 1; }
+.dock-date { margin-top: 8px; opacity: .8; }
+.home-dock .launcher.inline { width: min(560px, 92%); margin: 0; max-height: 56vh; align-self: center; }
+.home-dock .launcher.inline.idle .launcher-list { display: none; }
+.home-dock .launcher.inline input { background: color-mix(in srgb, var(--bg-1) 85%, transparent); height: 44px; font-size: 14px; backdrop-filter: blur(8px); }
+.dock { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 12px 14px; max-width: min(1100px, 96%);
+  background: color-mix(in srgb, var(--bg-2) 80%, transparent); border: 1px solid var(--line); backdrop-filter: blur(10px); }
+button.dock-app { width: 80px; height: auto; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 8px 2px;
+  border: 0; border-radius: 0; background: transparent; color: var(--fg); font-weight: normal; font-size: 11.5px; }
+button.dock-app:hover, button.dock-app:focus-visible { background: var(--bg-3); }
+.dock-ic { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; }
+.dock-ic svg.lucide, .dock-ic .app-ic { width: 24px; height: 24px; }
+.dock-name { max-width: 76px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dock-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: min(900px, 96%); }
+/* Chip gọn một dòng: chữ 12px, tiêu đề cắt …, thời gian dạng ngắn không xuống dòng; nút ✕ chỉ hiện đè lên khi rê (không giữ chỗ). */
+.dock-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 280px; padding: 3px 10px; cursor: pointer; font-size: 12px; white-space: nowrap;
+  background: color-mix(in srgb, var(--bg-2) 80%, transparent); border: 1px solid var(--line); border-radius: 3px; backdrop-filter: blur(8px); }
+.dock-chip:hover, .dock-chip:focus-visible { background: var(--bg-3); }
+.dock-chip.prod { background: color-mix(in srgb, var(--danger) 12%, var(--bg-2)); }
+.dock-chip-ic { display: inline-flex; flex: none; }
+.dock-chip-ic svg.lucide, .dock-chip-ic .app-ic { width: 14px; height: 14px; }
+.dock-chip-time { flex: none; color: var(--muted); font-size: 11px; }
+.dock-chip .launcher-close { display: none; position: absolute; right: 2px; top: 50%; transform: translateY(-50%); background: var(--bg-3); }
+.dock-chip:hover .launcher-close, .dock-chip:focus-visible .launcher-close { display: inline-flex; }
+:root[data-theme="light"] .dock-chip .launcher-close { background: var(--float-hover); }
+.dock-hint { font-size: 12px; opacity: .65; }
+:root[data-theme="light"] .dock, :root[data-theme="light"] .dock-chip { background: color-mix(in srgb, #ffffff 75%, transparent); }
+:root[data-theme="light"] button.dock-app:hover, :root[data-theme="light"] .dock-chip:hover { background: var(--float-hover); }
+
+/* Gradient xanh–tím phủ lên mọi app khi không đặt ảnh nền (Launcher AppBackdrop): blend screen ở theme tối (chỉ làm sáng nền
+   tối thành ánh xanh/tím, chữ sáng giữ nguyên), multiply ở theme sáng (nhuộm nền trắng, chữ tối giữ nguyên). Không nhận chuột. */
+.app-grad { position: fixed; inset: 0; z-index: 5000; pointer-events: none; mix-blend-mode: screen; opacity: .55;
+  background:
+    radial-gradient(1200px 600px at 15% 0%, #1f6feb40, transparent 60%),
+    radial-gradient(900px 500px at 90% 100%, #a371f738, transparent 60%),
+    linear-gradient(160deg, #0b1a33, #160d2b 60%, #000000); }
+:root[data-theme="light"] .app-grad { mix-blend-mode: multiply; opacity: 1;
+  background:
+    radial-gradient(1200px 600px at 15% 0%, #0969da14, transparent 60%),
+    radial-gradient(900px 500px at 90% 100%, #8250df12, transparent 60%); }
 .launcher input { border: none; border-bottom: 1px solid var(--line); border-radius: 0; padding: 12px 14px; font-size: 14px; outline: none; background: var(--bg-2); }
 .launcher input:focus { box-shadow: none; }
 .launcher-list { overflow: auto; padding: 4px; }
@@ -410,6 +553,18 @@ kbd {
 .launcher-icon { font-size: 22px; width: 32px; text-align: center; }
 .launcher-app.on, .launcher-cmd.on { background: var(--sel); color: var(--fg); }
 .launcher-app.on .muted, .launcher-cmd.on .muted { color: var(--muted); }
+/* Tiêu đề nhóm Gần đây / App / Lệnh — không chọn được (kiểu Ctrl+Shift+P của VS Code). */
+.launcher-head { padding: 8px 10px 3px; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; user-select: none; cursor: default; }
+.launcher-head:first-child { padding-top: 4px; }
+/* Phím tắt luôn ở mép phải hàng, cùng cỡ/độ rộng tối thiểu để cột thẳng hàng. */
+.launcher-app > kbd, .launcher-cmd > kbd { margin-left: 2px; min-width: 52px; text-align: center; white-space: nowrap; flex: none; }
+.launcher-cmd > .muted.small { flex: none; white-space: nowrap; }
+.launcher-recent { min-width: 0; }
+.launcher-recent-ic { display: inline-flex; width: 18px; justify-content: center; flex: none; }
+.launcher-recent-ic .app-ic { width: 15px; height: 15px; }
+.launcher-recent-badge { font-size: 10.5px; font-weight: 600; flex: none; }
+.launcher-recent .launcher-close { padding: 0 4px; }
+.launcher-recent:hover .launcher-close, .launcher-recent.on .launcher-close { visibility: visible; }
 .badge { font-size: 10px; padding: 1px 6px; border-radius: 2em; background: var(--bg-3); border: 1px solid var(--line); color: var(--muted); }
 .badge.live { color: var(--ok); }
 .on .badge { background: #1f6feb26; border-color: #1f6feb66; }
@@ -674,18 +829,55 @@ svg.lucide.spin { animation: spin .8s linear infinite; }
 .tool-check { display: inline-flex; align-items: center; gap: 6px; font-weight: normal; color: var(--muted); cursor: pointer; }
 .tool-check input { margin: 0; }
 
-/* Thông báo "Đã copy" (copyText trong shell/clipboard.tsx) — nổi trên mọi thứ, phía trên status bar. */
+/* Thông báo "Đã copy" / toast() (shell/clipboard.tsx) — nổi trên mọi thứ, góc trên bên phải (dưới thanh tab). */
 .copy-toast {
-  position: fixed; left: 50%; bottom: 38px; transform: translateX(-50%); z-index: 1000;
-  display: inline-flex; align-items: center; gap: 8px; max-width: min(560px, 90vw);
-  padding: 7px 12px; border-radius: 0; font-size: 12.5px; pointer-events: none;
-  background: var(--bg-2); color: var(--fg); border: 1px solid var(--line);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); animation: copy-toast-in 0.14s ease-out;
+  position: fixed; right: 16px; top: 44px; z-index: 1000;
+  display: inline-flex; align-items: center; gap: 7px; max-width: min(520px, 90vw);
+  padding: 5px 11px; border-radius: 0; font-size: 12.5px; font-weight: 500; pointer-events: none;
+  /* Gọn, nổi vừa đủ: nền --bg-3 + viền + bóng nhẹ (chỉ hiện khi có lỗi / việc chạy xong — xem clipboard.tsx). */
+  background: var(--bg-3); color: var(--fg); border: 1px solid var(--line);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4); animation: copy-toast-in 0.12s ease-out;
 }
+.copy-toast > svg.lucide { width: 14px; height: 14px; }
+:root[data-theme="light"] .copy-toast { background: var(--float-bg); border-color: #c8c8cf; box-shadow: var(--shadow-float); }
 .copy-toast > svg { color: var(--ok, #3fb950); flex: none; }
 .copy-toast.bad > svg { color: var(--danger, #f85149); }
-.copy-toast-text { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-@keyframes copy-toast-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.copy-toast-text { color: var(--muted); font-size: 12px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+@keyframes copy-toast-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+.copy-toast.info > svg { color: var(--accent); }
+/* Thông báo có nút (vd. "Mở lại"): bấm được, nút dạng chữ màu nhấn. */
+.copy-toast.has-action { pointer-events: auto; }
+.copy-toast-btn { flex: none; margin-left: 2px; padding: 1px 8px; font-size: 12px; background: transparent; border: 1px solid transparent; color: var(--accent); font-weight: 600; }
+.copy-toast-btn:hover { background: var(--line); border-color: transparent; }
+
+/* Trạng thái trống dùng chung (shell/Empty.tsx): icon mờ + tiêu đề + gợi ý + nút bước tiếp theo. */
+.empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  gap: 6px; padding: 32px 24px; color: var(--muted); min-height: 0; }
+.empty-state-icon { display: inline-flex; color: var(--muted); opacity: .7; margin-bottom: 4px; }
+.empty-state-icon svg.lucide { width: 32px; height: 32px; stroke-width: 1.5; }
+.empty-state-title { color: var(--fg); font-weight: 600; font-size: 13px; }
+.empty-state-hint { font-size: 12px; max-width: 340px; line-height: 1.5; }
+.empty-state-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; }
+.empty-state.sm { flex: none; padding: 24px 16px; }
+/* Số mục khớp ô tìm (sidebar DB / SSH / Redis / HTTP): nhỏ, mờ, không đậm. */
+.match-count { flex: none; font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--muted); white-space: nowrap; }
+.side-head > .match-count { margin: 0 auto 0 6px; }
+.empty-state.sm .empty-state-icon svg.lucide { width: 24px; height: 24px; }
+.empty-state.sm .empty-state-hint { max-width: 240px; }
+
+/* Phần chữ khớp ô tìm (shell/Highlight.tsx): chỉ đổi nền nhẹ + chữ đậm, không đổi cỡ → hàng không nhảy. */
+mark.hl { background: color-mix(in srgb, var(--warn, #d29922) 30%, transparent); color: inherit; font-weight: 600; border-radius: 2px; }
+:root[data-theme="light"] mark.hl { background: color-mix(in srgb, #d29922 28%, transparent); }
+
+/* Lớp nổi hiện ra nhẹ (mờ dần + phóng từ 98%) — menu, dropdown, hộp thoại, launcher. Tắt khi hệ thống giảm chuyển động. */
+@keyframes float-in { from { opacity: 0; transform: scale(.98) translateY(-2px); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+.picker-menu, .ctx, .sql-sug, .er-sug { animation: float-in .12s cubic-bezier(.2, .8, .2, 1); transform-origin: top left; }
+.modal-backdrop, .launcher-backdrop { animation: fade-in .12s ease-out; }
+.modal, .launcher-backdrop > .launcher { animation: float-in .14s cubic-bezier(.2, .8, .2, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .picker-menu, .ctx, .sql-sug, .er-sug, .modal, .modal-backdrop, .launcher-backdrop, .launcher-backdrop > .launcher, .copy-toast { animation: none; }
+}
 
 /* Combobox (shell/Combo.tsx): ô nhập + nút ▾, danh sách dùng kiểu .picker-menu. */
 .combo { position: relative; display: flex; align-items: stretch; min-width: 120px; width: 100%; }
@@ -799,7 +991,6 @@ input.invalid, input[aria-invalid="true"] { border-color: var(--danger); }
 .vt-deepl { align-items: center; }
 .vt-deepl > span { flex: 1; }
 .vt-deepl-add { display: flex; flex-direction: column; gap: 6px; }
-.statusbar button.sb-settings { display: inline-flex; align-items: center; padding: 0 5px; }
 button.link-btn { background: none; border: none; padding: 0 2px; color: var(--accent); display: inline-flex; align-items: center; gap: 4px; }
 button.link-btn:hover { background: none; text-decoration: underline; }
 
@@ -829,3 +1020,74 @@ button.link-btn:hover { background: none; text-decoration: underline; }
 :where(:root[data-theme="light"]) button:hover { background: var(--float-hover); border-color: #c9c9cf; }
 :where(:root[data-theme="light"]) button:disabled:hover { background: var(--float-bg); border-color: #dcdce1; }
 :where(:root[data-theme="light"]) .picker-btn.open { background: var(--float-hover); border-color: #c9c9cf; }
+
+/* ── Mật độ "Gọn" (src/store/density.ts, Settings → Chung → Mật độ hiển thị) ─────────────
+   <html data-density="compact">: hàng sidebar ~26px thay ~31px, thanh tab thấp hơn, ô bảng / nút sát hơn. Thoáng = không có thuộc tính,
+   giữ nguyên các quy tắc gốc ở trên. Chỉ đổi padding dọc — padding ngang (thụt lề cây, .indent) giữ nguyên.
+   Danh sách ảo hoá (lưới DB, lịch sử Git) tự đo lại chiều cao hàng nên không cần hằng số riêng. */
+:root[data-density="compact"] .side-item { padding-top: 4px; padding-bottom: 4px; }
+:root[data-density="compact"] .tree-row { padding-top: 4px; padding-bottom: 4px; }
+:root[data-density="compact"] .tree-row.sub { padding-top: 1px; padding-bottom: 1px; }
+:root[data-density="compact"] .tabbar { min-height: 28px; }
+:root[data-density="compact"] .grid th, :root[data-density="compact"] .grid td { padding-top: 1px; padding-bottom: 1px; }
+:root[data-density="compact"] .grid td.editing { padding: 0; }
+:where(:root[data-density="compact"]) button { padding-top: 2px; padding-bottom: 2px; }
+
+/* ── Thanh app dọc (shell/AppRail.tsx) + bảng chuyển nhanh Alt+Q (shell/Switcher.tsx) ──
+   Đang xem = nền --sel (như hàng sidebar), rê = --bg-3; vạch trái = app đang mở ở một cửa sổ; số = tunnel SSH chạy nền. */
+.shell-row { flex: 1; display: flex; min-height: 0; }
+.shell-row > .stage { min-width: 0; }
+.app-rail { width: 48px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0;
+  background: var(--bg-1); border-right: 1px solid var(--line); position: relative; z-index: 71; overflow: hidden; }
+:root[data-theme="light"] .app-rail { background: var(--bg-2); }
+.app-rail > .grow { flex: 1; }
+button.rail-item { position: relative; width: 38px; height: 38px; flex: none; padding: 0; display: flex; align-items: center; justify-content: center;
+  border: none; border-radius: 3px; background: none; color: var(--muted); }
+button.rail-item > svg { width: 20px; height: 20px; } /* cả DbIcon (không phải lucide) */
+button.rail-item:hover, button.rail-item.hov { background: var(--bg-3); border: none; color: var(--fg); }
+button.rail-item.on { background: var(--sel); }
+button.rail-item.on:hover { background: color-mix(in srgb, var(--primary) 26%, transparent); }
+.rail-run { position: absolute; left: -5px; top: 13px; width: 3px; height: 12px; border-radius: 2px; background: var(--muted); }
+.rail-item.on .rail-run { background: var(--fg); top: 9px; height: 20px; }
+.rail-n { position: absolute; right: 1px; bottom: 1px; min-width: 14px; padding: 0 4px; border-radius: 2em; background: var(--primary); color: #fff;
+  font-size: 9px; font-weight: 700; line-height: 13px; text-align: center; }
+.rail-sep { width: 24px; height: 1px; flex: none; background: var(--line); margin: 4px 0; }
+.rail-pop { position: fixed; left: 54px; width: 270px; padding: 6px; z-index: 230; font-size: 12px;
+  background: var(--float-bg); border: 1px solid var(--float-line); box-shadow: var(--shadow-float); animation: float-in .12s ease-out; }
+.rail-pop-h { display: flex; align-items: center; gap: 8px; padding: 4px 6px 6px; font-size: 13px; font-weight: 600; min-width: 0; }
+button.rail-pop-row { display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; padding: 5px 6px; border: none; border-radius: 3px;
+  background: none; color: var(--fg); text-align: left; font-size: 12px; font-weight: 400; }
+button.rail-pop-row:hover { background: var(--float-hover); color: var(--float-hover-fg); border: none; }
+button.rail-pop-row.cur { font-weight: 600; }
+.rail-pop-note { padding: 6px 6px 2px; color: var(--muted); font-size: 11.5px; }
+.rail-pop-note:last-child { border-top: 1px solid var(--float-line); margin-top: 4px; }
+.sw-badge { flex: none; font-size: 10px; font-weight: 700; }
+.sw-dirty { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--fg); opacity: .7; }
+.sw-tun { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); display: inline-block; }
+.rail-pop .env-tag, .sw-card .env-tag { flex: none; margin-left: auto; }
+
+.switcher-backdrop { position: fixed; inset: 0; z-index: 70; background: #010409a6; display: flex; justify-content: center; padding-top: 72px; animation: fade-in .1s ease-out; }
+.has-rail .switcher-backdrop { left: 48px; }
+:root[data-theme="light"] .switcher-backdrop { background: #18181b40; }
+.switcher { width: min(1000px, calc(100vw - 96px)); align-self: flex-start; padding: 14px; background: var(--float-bg); border: 1px solid var(--float-line);
+  box-shadow: var(--shadow-float); animation: float-in .12s ease-out; }
+.switcher-hint { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+.switcher-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.sw-card { display: flex; flex-direction: column; gap: 2px; min-width: 0; min-height: 150px; padding: 10px; cursor: pointer;
+  background: var(--bg); border: 1px solid var(--line); }
+.sw-card:hover { background: var(--bg-2); }
+.sw-card.on { background: var(--sel); border-color: transparent; }
+.sw-card-h > svg { width: 16px; height: 16px; flex: none; }
+.rail-pop-h > svg { width: 16px; height: 16px; flex: none; }
+.sw-card-h { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 4px 6px; font-weight: 600; }
+button.sw-row { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 4px; border: none; border-radius: 3px;
+  background: none; color: var(--muted); text-align: left; font-size: 12px; font-weight: 400; }
+button.sw-row.cur { color: var(--fg); font-weight: 600; }
+button.sw-row:hover { background: var(--bg-3); color: var(--fg); border: none; }
+button.sw-row.pick, button.sw-row.pick:hover { background: color-mix(in srgb, var(--primary) 32%, transparent); color: var(--fg); }
+.sw-more { display: flex; align-items: center; gap: 6px; padding: 2px 4px; color: var(--muted); font-size: 12px; }
+.sw-foot { margin-top: auto; padding: 4px 4px 0; color: var(--muted); font-size: 11px; }
+.switcher-more { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.switcher-label { margin-right: 6px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; }
+.switcher-more button { font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { .rail-pop, .switcher, .switcher-backdrop { animation: none; } }
